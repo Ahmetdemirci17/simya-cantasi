@@ -1,0 +1,49 @@
+def googleMirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2'
+
+def prependMirror = { RepositoryHandler handler, String repoName ->
+    def mirror = handler.maven {
+        name = repoName
+        url = uri(googleMirrorUrl)
+    }
+    handler.remove(mirror)
+    handler.addFirst(mirror)
+}
+
+def rewriteMavenCentral = { RepositoryHandler handler ->
+    handler.all { repo ->
+        if (repo instanceof MavenArtifactRepository) {
+            def u = repo.url.toString()
+            if (u.contains('repo.maven.apache.org') || u.contains('repo1.maven.org')) {
+                repo.url = uri(googleMirrorUrl)
+            }
+        }
+    }
+}
+
+gradle.settingsEvaluated { settings ->
+    def pmRepos = settings.pluginManagement.repositories
+    if (pmRepos.isEmpty()) {
+        pmRepos.maven {
+            name = 'GoogleMavenCentralPluginMirror'
+            url = uri(googleMirrorUrl)
+        }
+        pmRepos.google()
+        pmRepos.gradlePluginPortal()
+    } else {
+        prependMirror(pmRepos, 'GoogleMavenCentralPluginMirror')
+        rewriteMavenCentral(pmRepos)
+    }
+    try {
+        def depRepos = settings.dependencyResolutionManagement.repositories
+        if (!depRepos.isEmpty()) {
+            prependMirror(depRepos, 'GoogleMavenCentralDepMirror')
+            rewriteMavenCentral(depRepos)
+        }
+    } catch (Throwable ignored) {}
+}
+
+gradle.beforeProject { proj ->
+    prependMirror(proj.buildscript.repositories, 'GoogleMavenCentralBuildscriptMirror')
+    rewriteMavenCentral(proj.buildscript.repositories)
+    rewriteMavenCentral(proj.repositories)
+}
