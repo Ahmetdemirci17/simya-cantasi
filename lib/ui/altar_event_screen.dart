@@ -65,8 +65,33 @@ class _AltarEventScreenState extends State<AltarEventScreen> {
       }
       if (c.upgradeRandomItem) {
         final ok = ShopEngine.upgradeRandomItem(run, random: rng);
-        notes.add(ok ? 'Bir şişen damıtılıp seviye atladı!' : '+30 Altın');
+        notes.add(ok ? 'Bir şişen damıtılıp tam doldu!' : '+30 Altın');
         if (!ok) run.gold += 30;
+      }
+      if (c.refillAllChargesByOne) {
+        final count = ShopEngine.refillAllChargesByOne(run);
+        notes.add(
+          count > 0
+              ? '$count şişe +1 Şarj tazelendi!'
+              : 'Tüm şişeler zaten doluydu (+20 Altın).',
+        );
+        if (count == 0) run.gold += 20;
+      }
+      if (c.grantDoubleFlask) {
+        final pool = List<AlchemyItemSpec>.of(ItemCatalog.all)..shuffle(rng);
+        final names = <String>[];
+        for (final spec in pool.take(2)) {
+          if (ShopEngine.addRewardItem(run, spec.id)) {
+            names.add(spec.shortName);
+          } else {
+            run.gold += 22;
+          }
+        }
+        notes.add(
+          names.isNotEmpty
+              ? 'Alındı: ${names.join(' + ')} (3/3)'
+              : 'Çanta dolu, +44 Altın',
+        );
       }
       if (c.grantRandomItem) {
         final pool = List<AlchemyItemSpec>.of(ItemCatalog.all)..shuffle(rng);

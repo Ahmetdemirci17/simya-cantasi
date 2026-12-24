@@ -29,56 +29,68 @@ class GrimoireScreen extends StatelessWidget {
               'Kara Simya Kitabı',
               style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
             ),
-            bottom: const TabBar(
+            bottom: TabBar(
               isScrollable: true,
               indicatorColor: GrimoireColors.brassHi,
               labelColor: GrimoireColors.brassHi,
               unselectedLabelColor: GrimoireColors.parchmentMuted,
-              labelStyle: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+              labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
               tabs: [
-                Tab(text: 'Tepkimeler (7)'),
-                Tab(text: 'Eşyalar (12)'),
-                Tab(text: 'Yadigârlar (8)'),
-                Tab(text: 'Düşmanlar (12)'),
+                Tab(text: 'Tepkimeler (${ReactionCatalog.all.length})'),
+                Tab(text: 'Şişeler (${ItemCatalog.all.length})'),
+                Tab(text: 'Yadigârlar (${RelicCatalog.all.length})'),
+                Tab(text: 'Düşmanlar (${EnemyCatalog.all.length})'),
               ],
             ),
           ),
           body: TabBarView(
             children: [
-              // 1. 7 Named Reactions
-              ListView.separated(
+              // 1. 10 Positive + 4 Negative Reactions
+              ListView(
                 padding: const EdgeInsets.all(14),
-                itemCount: ReactionCatalog.namedReactions.length + 1,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (_, i) {
-                  if (i == ReactionCatalog.namedReactions.length) {
-                    return _ReactionCard(
-                      recipe: ReactionCatalog.resonanceRecipe,
-                      discovered: true,
-                    );
-                  }
-                  final r = ReactionCatalog.namedReactions[i];
-                  return _ReactionCard(
-                    recipe: r,
-                    discovered: progress.isReactionDiscovered(r.type),
-                  );
-                },
+                children: [
+                  const _SectionHeading(
+                    title: 'POZİTİF SIRALI KOMBOLAR (10)',
+                    color: GrimoireColors.brassHi,
+                  ),
+                  const SizedBox(height: 8),
+                  for (final r in ReactionCatalog.positiveReactions) ...[
+                    _ReactionCard(
+                      recipe: r,
+                      discovered: progress.isReactionDiscovered(r.type),
+                    ),
+                    const SizedBox(height: 9),
+                  ],
+                  const SizedBox(height: 8),
+                  const _SectionHeading(
+                    title: 'KARŞI-TEPKİMELER / ANTİ-SİNERJİ CEZALARI (4)',
+                    color: Color(0xFFFF7A88),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final r in ReactionCatalog.negativeReactions) ...[
+                    _ReactionCard(
+                      recipe: r,
+                      discovered: progress.isReactionDiscovered(r.type),
+                    ),
+                    const SizedBox(height: 9),
+                  ],
+                ],
               ),
-              // 2. 12 Alchemy Items
+              // 2. 16 Alchemy Flasks
               ListView.separated(
                 padding: const EdgeInsets.all(14),
                 itemCount: ItemCatalog.all.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
                 itemBuilder: (_, i) => _ItemCard(spec: ItemCatalog.all[i]),
               ),
-              // 3. 8 Relics
+              // 3. 10 Relics
               ListView.separated(
                 padding: const EdgeInsets.all(14),
                 itemCount: RelicCatalog.all.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
                 itemBuilder: (_, i) => _RelicCard(relic: RelicCatalog.all[i]),
               ),
-              // 4. 12 Enemies
+              // 4. 15 Diverse Enemies with Weaknesses, Immunities & Traits
               ListView.separated(
                 padding: const EdgeInsets.all(14),
                 itemCount: EnemyCatalog.all.length,
@@ -88,6 +100,25 @@ class GrimoireScreen extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading({required this.title, required this.color});
+  final String title;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      title,
+      style: TextStyle(
+        fontSize: 11.5,
+        fontWeight: FontWeight.w900,
+        color: color,
+        letterSpacing: 0.7,
       ),
     );
   }
@@ -104,37 +135,46 @@ class _ReactionCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: GrimoireColors.slate,
+        color: recipe.isNegative
+            ? const Color(0xFF231317)
+            : GrimoireColors.slate,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: discovered
-              ? recipe.color.withValues(alpha: 0.78)
-              : GrimoireColors.slateLight,
+          color: recipe.isNegative
+              ? GrimoireColors.danger.withValues(alpha: 0.8)
+              : (discovered
+                  ? recipe.color.withValues(alpha: 0.78)
+                  : GrimoireColors.slateLight),
           width: 1.6,
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 4,
             children: [
-              _ElemTag(element: recipe.first),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6),
-                child: Text(
-                  '+',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    color: GrimoireColors.brassHi,
-                  ),
+              _PillTag(label: recipe.primerLabelTr, color: recipe.primerColor),
+              const Text(
+                '→',
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  color: GrimoireColors.brassHi,
                 ),
               ),
-              _ElemTag(element: recipe.second),
-              const Spacer(),
+              if (recipe.triggerElement != null)
+                _ElemTag(element: recipe.triggerElement!)
+              else
+                const _PillTag(
+                  label: 'Pozitif Tepkime',
+                  color: GrimoireColors.brass,
+                ),
               if (discovered)
                 const Icon(
                   Icons.auto_awesome_rounded,
-                  size: 16,
+                  size: 15,
                   color: GrimoireColors.brassHi,
                 ),
             ],
@@ -143,7 +183,7 @@ class _ReactionCard extends StatelessWidget {
           Text(
             recipe.nameTr,
             style: TextStyle(
-              fontSize: 15,
+              fontSize: 14.5,
               fontWeight: FontWeight.w900,
               color: recipe.color,
             ),
@@ -152,11 +192,37 @@ class _ReactionCard extends StatelessWidget {
           Text(
             recipe.effectTr,
             style: const TextStyle(
-              fontSize: 12.5,
+              fontSize: 12,
               color: GrimoireColors.parchment,
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PillTag extends StatelessWidget {
+  const _PillTag({required this.label, required this.color});
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color, width: 1),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w800,
+          color: GrimoireColors.parchment,
+        ),
       ),
     );
   }
@@ -176,9 +242,9 @@ class _ElemTag extends StatelessWidget {
         border: Border.all(color: element.color, width: 1),
       ),
       child: Text(
-        element.labelTr,
+        '${element.iconGlyph} ${element.labelTr}',
         style: TextStyle(
-          fontSize: 11,
+          fontSize: 10.8,
           fontWeight: FontWeight.w800,
           color: element.glowColor,
         ),
@@ -206,8 +272,8 @@ class _ItemCard extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 58,
-            height: 58,
+            width: 56,
+            height: 56,
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               color: GrimoireColors.ink,
@@ -219,7 +285,7 @@ class _ItemCard extends StatelessWidget {
               fallbackColor: spec.element.color,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -230,7 +296,7 @@ class _ItemCard extends StatelessWidget {
                       child: Text(
                         spec.name,
                         style: const TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 14,
                           fontWeight: FontWeight.w900,
                           color: GrimoireColors.parchment,
                         ),
@@ -243,15 +309,15 @@ class _ItemCard extends StatelessWidget {
                 Text(
                   spec.summaryTr,
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.8,
                     color: GrimoireColors.parchmentMuted,
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  'İletken: ${spec.conduits.shortLabel} • Değer: ${spec.basePrice} Altın',
+                  '3/3 Kullanım • İletken: ${spec.conduits.shortLabel} • ~${spec.basePrice}g',
                   style: const TextStyle(
-                    fontSize: 11,
+                    fontSize: 10.8,
                     fontWeight: FontWeight.w700,
                     color: GrimoireColors.brass,
                   ),
@@ -329,6 +395,13 @@ class _EnemyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final weakText =
+        spec.weaknesses.map((e) => '${e.iconGlyph}${e.shortLabelTr}').join(' ');
+    final immText =
+        spec.immunities.map((e) => '${e.iconGlyph}${e.shortLabelTr}').join(' ');
+    final resText =
+        spec.resistances.map((e) => '${e.iconGlyph}${e.shortLabelTr}').join(' ');
+
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -344,10 +417,11 @@ class _EnemyCard extends StatelessWidget {
         ),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 62,
-            height: 62,
+            width: 60,
+            height: 60,
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               color: GrimoireColors.ink,
@@ -360,7 +434,7 @@ class _EnemyCard extends StatelessWidget {
               fallbackIcon: Icons.shield_moon_rounded,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -368,15 +442,15 @@ class _EnemyCard extends StatelessWidget {
                 Text(
                   spec.nameTr,
                   style: const TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w900,
                     color: GrimoireColors.parchment,
                   ),
                 ),
                 Text(
-                  '${spec.titleTr} • Temel Can ${spec.baseHp}',
+                  '${spec.titleTr} • Can ${spec.baseHp}${spec.startingShield > 0 ? ' • Zırh ${spec.startingShield}' : ''}',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 10.8,
                     fontWeight: FontWeight.w700,
                     color: spec.isBoss
                         ? GrimoireColors.danger
@@ -385,9 +459,20 @@ class _EnemyCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  spec.loreTr,
+                  'Zaaf: $weakText'
+                  '${immText.isNotEmpty ? ' • Bağışık: $immText' : ''}'
+                  '${resText.isNotEmpty ? ' • Dir: $resText' : ''}',
                   style: const TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFFC3F073),
+                  ),
+                ),
+                const SizedBox(height: 2.5),
+                Text(
+                  '${spec.traitNameTr}: ${spec.traitDescTr}',
+                  style: const TextStyle(
+                    fontSize: 11,
                     color: GrimoireColors.parchmentMuted,
                   ),
                 ),

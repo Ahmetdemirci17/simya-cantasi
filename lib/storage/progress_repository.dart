@@ -92,9 +92,7 @@ class ProgressRepository {
     final existing =
         (_prefs.getStringList(_kDiscovered) ?? const []).toSet();
     for (final r in reactions) {
-      if (r != ReactionType.resonance) {
-        existing.add(ReactionCatalog.byType(r).id);
-      }
+      existing.add(ReactionCatalog.byType(r).id);
     }
     await _prefs.setStringList(_kDiscovered, existing.toList());
     return load();

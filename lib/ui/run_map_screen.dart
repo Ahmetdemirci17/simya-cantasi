@@ -134,23 +134,31 @@ class _RunMapScreenState extends State<RunMapScreen> {
                       '❤ ${run.hp}/${run.maxHp}',
                       style: const TextStyle(
                         fontWeight: FontWeight.w900,
-                        fontSize: 13,
+                        fontSize: 12.5,
                         color: Color(0xFFFF9EA6),
                       ),
                     ),
                     Text(
-                      '● ${run.gold} Altın',
+                      '● ${run.gold}g',
                       style: const TextStyle(
                         fontWeight: FontWeight.w900,
-                        fontSize: 13,
+                        fontSize: 12.5,
                         color: GrimoireColors.brassHi,
+                      ),
+                    ),
+                    Text(
+                      '🧪 ${run.totalRemainingCharges} Şarj',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 12.5,
+                        color: GrimoireColors.water,
                       ),
                     ),
                     Text(
                       'Skor ${run.score}',
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
-                        fontSize: 12.5,
+                        fontSize: 12,
                         color: GrimoireColors.parchment,
                       ),
                     ),
@@ -310,7 +318,7 @@ class _NodeCard extends StatelessWidget {
                   Text(
                     node.titleTr,
                     style: const TextStyle(
-                      fontSize: 14,
+                      fontSize: 13.8,
                       fontWeight: FontWeight.w900,
                       color: GrimoireColors.parchment,
                     ),
@@ -318,11 +326,35 @@ class _NodeCard extends StatelessWidget {
                   Text(
                     node.kind.labelTr,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 10.8,
                       fontWeight: FontWeight.w700,
                       color: color,
                     ),
                   ),
+                  if (node.enemyId != null) ...[
+                    const SizedBox(height: 1.5),
+                    Builder(
+                      builder: (_) {
+                        final spec = EnemyCatalog.byId(node.enemyId!);
+                        final weak = spec.weaknesses
+                            .map((e) => e.iconGlyph)
+                            .join();
+                        final imm = spec.immunities
+                            .map((e) => e.iconGlyph)
+                            .join();
+                        return Text(
+                          'Zaaf $weak${imm.isNotEmpty ? ' • Bağışık $imm' : ''} • ${spec.traitNameTr}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: GrimoireColors.parchmentMuted,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ],
               ),
             ),

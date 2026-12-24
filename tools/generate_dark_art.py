@@ -56,6 +56,8 @@ ELEM_COLORS = {
     "volt": ("#E5B53A", "#FFF1A8", "#6B4E0E"),
     "blood": ("#B52B3B", "#FF6B78", "#4A0E17"),
     "void": ("#3E8273", "#8AE0C8", "#15362F"),
+    "water": ("#3A8FD6", "#AEE0FF", "#123659"),
+    "oil": ("#8E5B32", "#DBA76C", "#2E1A0C"),
 }
 
 COMMON_DEFS = f"""
@@ -472,6 +474,95 @@ def render_item(item_id, f):
         <circle cx="{106+wisp_x:.1f}" cy="{64 - p*22:.1f}" r="3.5" fill="{h}" filter="url(#glow)"/>
         """
         return wrap_svg(256, 256, body_shell("void", c))
+
+    if item_id == "cistern_water":
+        m, h, d = ELEM_COLORS["water"]
+        wave = math.sin(p * math.tau) * 6.0
+        c = f"""
+        <!-- Rounded gothic cistern canteen wrapped in riveted brass harness -->
+        <path d="M108,52 L148,52 L146,88 C184,102 204,136 196,176 C188,214 160,228 128,228 C96,228 68,214 60,176 C52,136 72,102 110,88 Z" fill="#131B24" stroke="{INK}" stroke-width="6" stroke-linejoin="round"/>
+        <!-- Deep swirling cistern water fill -->
+        <path d="M68,142 Q98,{132+wave:.1f} 128,144 Q158,{156-wave:.1f} 188,140 C196,174 184,218 128,220 C72,218 60,174 68,142 Z" fill="url(#lg_water)"/>
+        <path d="M74,145 Q102,{138+wave:.1f} 128,146 Q154,{154-wave:.1f} 182,143" fill="none" stroke="{h}" stroke-width="4" opacity="0.85"/>
+        {bubbles(128, 178, 36, 24, m, h, p, 6)}
+        <!-- Glass shading & silver water-drop emblem -->
+        <path d="M108,52 L148,52 L146,88 C184,102 204,136 196,176 C188,214 160,228 128,228 C96,228 68,214 60,176 C52,136 72,102 110,88 Z" fill="url(#glassTint)"/>
+        <path d="M62,158 Q128,176 194,158" fill="none" stroke="url(#brassGrad)" stroke-width="8"/>
+        <path d="M128,148 C138,162 140,174 128,180 C116,174 118,162 128,148 Z" fill="{h}" stroke="{INK}" stroke-width="2.5"/>
+        <!-- Specular reflection & cork -->
+        <path d="M84,122 C74,148 76,178 92,198" fill="none" stroke="#EAF8FF" stroke-opacity="0.72" stroke-width="6" stroke-linecap="round"/>
+        <rect x="112" y="30" width="32" height="24" rx="5" fill="url(#corkGrad)" stroke="{INK}" stroke-width="5"/>
+        {brass_ring(128, 56, 24, 7)}
+        {brass_ring(128, 86, 21, 6)}
+        <!-- Floating water droplet sparks -->
+        <circle cx="{174 + twinkle*5:.1f}" cy="{86 - p*18:.1f}" r="4" fill="{h}" filter="url(#glow)"/>
+        """
+        return wrap_svg(256, 256, body_shell("water", c))
+
+    if item_id == "tide_flask":
+        m, h, d = ELEM_COLORS["water"]
+        swirl = p * 90.0
+        c = f"""
+        <!-- Tall pointed spiral tidal ampoule with brass fin guards -->
+        <path d="M84,116 L54,144 L76,184 M172,116 L202,144 L180,184" fill="none" stroke="url(#brassGrad)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M112,48 L144,48 L142,88 L184,136 C192,174 166,222 128,230 C90,222 64,174 72,136 L114,88 Z" fill="#101A26" stroke="{INK}" stroke-width="6" stroke-linejoin="round"/>
+        <!-- Churning tidal core -->
+        <path d="M80,136 L176,136 C182,172 162,216 128,222 C94,216 74,172 80,136 Z" fill="url(#lg_water)"/>
+        <g transform="translate(128,168) rotate({swirl:.1f})">
+          <path d="M-24,0 C-18,-22 18,-22 24,0 C18,16 -12,16 -16,2" fill="none" stroke="{h}" stroke-width="5" stroke-linecap="round" filter="url(#glow)"/>
+        </g>
+        {bubbles(128, 174, 30, 26, m, h, p, 5)}
+        <path d="M112,48 L144,48 L142,88 L184,136 C192,174 166,222 128,230 C90,222 64,174 72,136 L114,88 Z" fill="url(#glassTint)"/>
+        <path d="M90,136 C86,162 94,188 108,204" fill="none" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="5" stroke-linecap="round"/>
+        <polygon points="128,22 142,46 114,46" fill="url(#brassGrad)" stroke="{INK}" stroke-width="4"/>
+        {brass_ring(128, 52, 22, 6)}
+        {brass_ring(128, 88, 20, 6)}
+        """
+        return wrap_svg(256, 256, body_shell("water", c))
+
+    if item_id == "pitch_oil":
+        m, h, d = ELEM_COLORS["oil"]
+        drip = (p * 18.0) % 18.0
+        c = f"""
+        <!-- Squat heavy dark ceramic/glass pitch oil jug with iron handle & dripping tar -->
+        <path d="M162,102 C202,98 206,154 176,166" fill="none" stroke="url(#ironGrad)" stroke-width="11" stroke-linecap="round"/>
+        <path d="M162,102 C202,98 206,154 176,166" fill="none" stroke="{INK}" stroke-width="3" stroke-linecap="round"/>
+        <path d="M104,64 L152,64 L150,96 C182,110 194,146 188,186 C182,216 156,228 128,228 C100,228 74,216 68,186 C62,146 74,110 106,96 Z" fill="#1C1410" stroke="{INK}" stroke-width="6" stroke-linejoin="round"/>
+        <!-- Glossy viscous amber-black pitch oil inside -->
+        <path d="M76,144 Q104,132 128,144 Q152,156 180,142 C186,178 176,216 128,220 C80,216 70,178 76,144 Z" fill="url(#lg_oil)"/>
+        <!-- Thick dripping tar rim at lip -->
+        <path d="M102,74 Q128,84 154,74 L150,96 C144,112 138,94 132,108 C126,120 120,96 112,104 L106,92 Z" fill="#2A180D" stroke="{INK}" stroke-width="3.5"/>
+        <circle cx="132" cy="{116 + drip:.1f}" r="5.5" fill="{m}" stroke="{INK}" stroke-width="2"/>
+        <!-- Riveted iron belly band & flame-hazard warning sigil -->
+        <path d="M68,162 Q128,176 188,162 L186,180 Q128,194 70,180 Z" fill="url(#ironGrad)" stroke="{INK}" stroke-width="3.5"/>
+        <polygon points="128,156 140,172 128,188 116,172" fill="{h}" stroke="{INK}" stroke-width="2.5"/>
+        <path d="M88,124 C80,148 82,174 96,196" fill="none" stroke="#FFE3B8" stroke-opacity="0.52" stroke-width="5.5" stroke-linecap="round"/>
+        <!-- Rope wick stopper -->
+        <rect x="112" y="38" width="32" height="28" rx="5" fill="url(#corkGrad)" stroke="{INK}" stroke-width="5"/>
+        <path d="M128,38 C128,22 142,18 148,26" fill="none" stroke="{BONE_DARK}" stroke-width="5" stroke-linecap="round"/>
+        {brass_ring(128, 66, 28, 7)}
+        """
+        return wrap_svg(256, 256, body_shell("oil", c))
+
+    if item_id == "tar_venom":
+        m, h, d = ELEM_COLORS["oil"]
+        vm, vh, _ = ELEM_COLORS["venom"]
+        c = f"""
+        <!-- Ribbed hexagonal dark tar & toxic venom flask -->
+        <polygon points="110,56 146,56 144,92 188,128 182,196 128,228 74,196 68,128 112,92" fill="#181510" stroke="{INK}" stroke-width="6" stroke-linejoin="round"/>
+        <!-- Layered tar bottom + swirling venom veins -->
+        <polygon points="75,144 181,144 176,192 128,220 80,192" fill="url(#lg_oil)"/>
+        <path d="M82,158 Q112,138 128,162 Q148,184 174,154" fill="none" stroke="{vh}" stroke-width="7" stroke-linecap="round" filter="url(#glow)" opacity="0.88"/>
+        <path d="M88,184 Q124,166 164,186" fill="none" stroke="{vm}" stroke-width="5" stroke-linecap="round" opacity="0.82"/>
+        {bubbles(128, 176, 30, 22, vm, vh, p, 5)}
+        <polygon points="110,56 146,56 144,92 188,128 182,196 128,228 74,196 68,128 112,92" fill="url(#glassTint)"/>
+        <!-- Brass corner brackets -->
+        <path d="M68,128 L128,144 L188,128" fill="none" stroke="url(#brassGrad)" stroke-width="5"/>
+        {wax_seal(128, 146, color="#3A5C1E", r=13)}
+        <rect x="112" y="34" width="32" height="24" rx="5" fill="url(#corkGrad)" stroke="{INK}" stroke-width="5"/>
+        {brass_ring(128, 58, 23, 6)}
+        """
+        return wrap_svg(256, 256, body_shell("oil", c))
 
     # rune_catalyst
     m, h, d = ELEM_COLORS["void"]
@@ -901,6 +992,85 @@ def render_char(char_id, f):
         </g>"""
         return wrap_c(body)
 
+    if char_id == "mercury_leech":
+        coil = math.sin(p * math.tau) * 8.0
+        body = f"""
+        {shadow}
+        <ellipse cx="128" cy="144" rx="92" ry="76" fill="url(#aura_water)" opacity="{glow_p*0.9:.2f}"/>
+        <!-- Cracked brass cistern drain base -->
+        <ellipse cx="128" cy="222" rx="74" ry="18" fill="#1A2634" stroke="url(#brassGrad)" stroke-width="5"/>
+        <ellipse cx="128" cy="222" rx="54" ry="11" fill="url(#lg_water)"/>
+        <g transform="translate(0,{bob*0.7:.1f})">
+          <!-- Undulating metallic quicksilver serpent-leech body -->
+          <path d="M84,220 C68,186 {168+coil:.1f},176 {154-coil:.1f},136 C{142-coil:.1f},102 78,108 88,68 C94,42 138,34 156,56 C168,72 152,96 134,94 C112,92 126,120 148,130 C186,148 188,196 164,222 Z" fill="url(#lg_water)" stroke="{INK}" stroke-width="5.5" stroke-linejoin="round"/>
+          <!-- Liquid silver specular spine highlights -->
+          <path d="M96,64 C112,48 136,48 146,62 M138,136 C164,154 168,188 152,212" fill="none" stroke="#EAF8FF" stroke-opacity="0.78" stroke-width="6" stroke-linecap="round"/>
+          <!-- Riveted iron collar & glowing jaws facing left -->
+          <path d="M84,68 L52,58 L64,74 L50,86 L86,84 Z" fill="#0B131D" stroke="{INK}" stroke-width="4" stroke-linejoin="round"/>
+          <polygon points="62,64 74,69 64,72" fill="{BONE}"/>
+          <polygon points="60,82 74,78 64,75" fill="{BONE}"/>
+          <circle cx="106" cy="58" r="7" fill="#0B1219" stroke="url(#brassGrad)" stroke-width="2.5"/>
+          <circle cx="106" cy="58" r="3.6" fill="#AEE0FF" filter="url(#glow)"/>
+          <!-- Floating mercury droplets -->
+          <circle cx="{60 + sway:.1f}" cy="{134 - bob:.1f}" r="8" fill="url(#lg_water)" stroke="{INK}" stroke-width="3"/>
+          <circle cx="{196 - sway:.1f}" cy="{104 + bob:.1f}" r="6.5" fill="#AEE0FF" stroke="{INK}" stroke-width="2.5"/>
+        </g>"""
+        return wrap_c(body)
+
+    if char_id == "mire_shaman":
+        body = f"""
+        {shadow}
+        <ellipse cx="128" cy="128" rx="92" ry="88" fill="url(#aura_venom)" opacity="{glow_p*0.85:.2f}"/>
+        <g transform="translate(0,{bob:.1f})">
+          <!-- Smoking bog-totem staff held left -->
+          <line x1="60" y1="36" x2="66" y2="232" stroke="#4D3520" stroke-width="9" stroke-linecap="round"/>
+          <circle cx="60" cy="48" r="22" fill="#212B1E" stroke="url(#brassGrad)" stroke-width="4"/>
+          <circle cx="60" cy="48" r="11" fill="url(#lg_venom)" filter="url(#glow)"/>
+          <path d="M40,26 Q60,8 80,26" fill="none" stroke="{BONE_DARK}" stroke-width="5" stroke-linecap="round"/>
+          <!-- Hunched moss-and-tar tattered swamp robes -->
+          <path d="M86,88 C114,74 154,78 176,94 C194,136 202,188 198,228 L172,216 L150,234 L126,218 L100,232 L78,216 L58,228 C60,182 70,132 86,88 Z" fill="url(#mossRobe)" stroke="{INK}" stroke-width="5.5" stroke-linejoin="round"/>
+          <!-- Dripping dark tar shawl & bone talismans -->
+          <path d="M82,92 Q128,118 178,94 L184,132 L162,120 L146,144 L128,124 L110,144 L94,120 L76,132 Z" fill="url(#lg_oil)" stroke="{INK}" stroke-width="4" stroke-linejoin="round"/>
+          <circle cx="114" cy="148" r="7" fill="{BONE}" stroke="{INK}" stroke-width="2.5"/>
+          <circle cx="132" cy="154" r="8" fill="{BONE}" stroke="{INK}" stroke-width="2.5"/>
+          <circle cx="150" cy="148" r="7" fill="{BONE}" stroke="{INK}" stroke-width="2.5"/>
+          <!-- Carved wooden bog-witch mask with mossy antlers -->
+          <path d="M98,42 C108,24 150,24 160,42 C164,68 150,94 128,98 C106,94 94,68 98,42 Z" fill="#3B2B20" stroke="{INK}" stroke-width="5"/>
+          <path d="M104,34 C88,18 82,8 88,4 M154,34 C170,18 176,8 170,4" fill="none" stroke="{BONE_DARK}" stroke-width="5.5" stroke-linecap="round"/>
+          <polygon points="108,58 122,64 110,70" fill="#C3F073" filter="url(#glow)"/>
+          <polygon points="148,58 134,64 146,70" fill="#C3F073" filter="url(#glow)"/>
+          <!-- Bubbling venom censer in right hand -->
+          <circle cx="192" cy="{152+arm_bob:.1f}" r="18" fill="url(#lg_venom)" stroke="url(#brassGrad)" stroke-width="4"/>
+          {bubbles(192, 152 + arm_bob, 10, 12, *ELEM_COLORS["venom"][:2], p, 3)}
+        </g>"""
+        return wrap_c(body)
+
+    if char_id == "mirror_fiend":
+        shard_y = math.sin(p * math.tau) * 7.0
+        body = f"""
+        {shadow}
+        <ellipse cx="128" cy="126" rx="94" ry="96" fill="url(#aura_void)" opacity="{glow_p*0.85:.2f}"/>
+        <g transform="translate(0,{bob:.1f})">
+          <!-- Floating jagged silver mirror shards orbiting -->
+          <polygon points="36,{94+shard_y:.1f} 60,{78+shard_y:.1f} 52,{126+shard_y:.1f}" fill="#C8DCE6" stroke="url(#brassGrad)" stroke-width="3.5"/>
+          <polygon points="220,{104-shard_y:.1f} 194,{86-shard_y:.1f} 204,{138-shard_y:.1f}" fill="#C8DCE6" stroke="url(#brassGrad)" stroke-width="3.5"/>
+          <polygon points="44,{178-shard_y*0.8:.1f} 68,{162-shard_y*0.8:.1f} 64,{198-shard_y*0.8:.1f}" fill="#8AE0C8" stroke="{INK}" stroke-width="3"/>
+          <!-- Tall ornate cracked gothic hand-mirror silhouette -->
+          <path d="M80,78 C80,26 176,26 176,78 L184,184 L128,228 L72,184 Z" fill="url(#brassGrad)" stroke="{INK}" stroke-width="6" stroke-linejoin="round"/>
+          <!-- Reflective dark silver-glass interior with crimson cracks -->
+          <path d="M90,82 C90,42 166,42 166,82 L172,176 L128,214 L84,176 Z" fill="#18222A" stroke="{INK}" stroke-width="4"/>
+          <path d="M94,76 L158,58 L114,142 L166,130 L102,192" fill="none" stroke="#E2F2FA" stroke-opacity="0.65" stroke-width="3.2"/>
+          <path d="M128,50 L118,118 L142,148 L124,208" fill="none" stroke="#FF6B78" stroke-width="3.2" filter="url(#glow)"/>
+          <!-- Phantom spectral claws & glowing slit eyes inside glass -->
+          <path d="M72,138 L44,126 L56,154 L76,158 Z" fill="#2A3B42" stroke="{INK}" stroke-width="4"/>
+          <path d="M184,138 L212,126 L200,154 L180,158 Z" fill="#2A3B42" stroke="{INK}" stroke-width="4"/>
+          <polygon points="104,92 122,98 106,104" fill="#FF6B78" filter="url(#glow)"/>
+          <polygon points="152,92 134,98 150,104" fill="#FF6B78" filter="url(#glow)"/>
+          <!-- Gothic spire crown atop frame -->
+          <polygon points="128,8 142,36 114,36" fill="url(#brassGrad)" stroke="{INK}" stroke-width="4"/>
+        </g>"""
+        return wrap_c(body)
+
     # boss_eclipse — Act 3 Final Boss
     rot = p * 90.0
     body = f"""
@@ -1074,21 +1244,29 @@ def make_contact_sheet(entries, out_path, cols=4):
 
 ITEMS = [
     "ember_flask", "sulfur_jar",
+    "cistern_water", "tide_flask",
     "frost_vial", "glacier_chalice",
     "venom_extract", "dark_mushroom",
     "volt_coil", "storm_jar",
+    "pitch_oil", "tar_venom",
     "blood_nectar", "leech_jar",
     "void_ash", "rune_catalyst",
 ]
 
 CHARS = [
     "alchemist",
-    "ash_acolyte", "rust_warden", "iron_maiden", "boss_malakor",
-    "leech_harvester", "slag_golem", "shadow_ravens", "boss_vespera",
-    "frost_inquisitor", "volt_automaton", "dark_alchemist", "boss_eclipse",
+    "ash_acolyte", "rust_warden", "mercury_leech", "iron_maiden", "boss_malakor",
+    "leech_harvester", "slag_golem", "mire_shaman", "shadow_ravens", "boss_vespera",
+    "frost_inquisitor", "volt_automaton", "mirror_fiend", "dark_alchemist", "boss_eclipse",
 ]
 
+V2_ITEMS = {"cistern_water", "tide_flask", "pitch_oil", "tar_venom"}
+V2_CHARS = {"mercury_leech", "mire_shaman", "mirror_fiend"}
+
 def main():
+    import sys
+    only_v2 = "--only-v2" in sys.argv
+
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page(viewport={"width": 1024, "height": 640})
@@ -1102,52 +1280,61 @@ def main():
 
         item_frames = {}
         for item_id in ITEMS:
+            out_file = OUT_IMG / f"item_{item_id}.png"
+            if only_v2 and item_id not in V2_ITEMS and out_file.exists():
+                item_frames[item_id] = Image.open(out_file).convert("RGBA").crop((0, 0, 256, 256))
+                continue
             sheet = Image.new("RGBA", (1024, 256), (0, 0, 0, 0))
             frames = []
             for f in range(4):
                 fr = raster(render_item(item_id, f), 256, 256)
                 sheet.alpha_composite(fr, (f * 256, 0))
                 frames.append(fr)
-            sheet.save(OUT_IMG / f"item_{item_id}.png", "PNG")
+            sheet.save(out_file, "PNG")
             item_frames[item_id] = frames[0]
             print(f"Rendered item_{item_id}.png (4-frame sheet)")
 
         char_frames = {}
         for char_id in CHARS:
+            out_file = OUT_IMG / f"char_{char_id}.png"
+            if only_v2 and char_id not in V2_CHARS and out_file.exists():
+                char_frames[char_id] = Image.open(out_file).convert("RGBA").crop((0, 0, 256, 256))
+                continue
             sheet = Image.new("RGBA", (1024, 256), (0, 0, 0, 0))
             frames = []
             for f in range(4):
                 fr = raster(render_char(char_id, f), 256, 256)
                 sheet.alpha_composite(fr, (f * 256, 0))
                 frames.append(fr)
-            sheet.save(OUT_IMG / f"char_{char_id}.png", "PNG")
+            sheet.save(out_file, "PNG")
             char_frames[char_id] = frames[0]
             print(f"Rendered char_{char_id}.png (4-frame sheet)")
 
-        bg = raster(render_dungeon_bg(), 900, 520)
-        bg.save(OUT_IMG / "dungeon_bg.png", "PNG")
-        bg.save(SCRATCH_DIR / "simya_dungeon_bg.png", "PNG")
-        print("Rendered dungeon_bg.png")
+        if not only_v2:
+            bg = raster(render_dungeon_bg(), 900, 520)
+            bg.save(OUT_IMG / "dungeon_bg.png", "PNG")
+            bg.save(SCRATCH_DIR / "simya_dungeon_bg.png", "PNG")
+            print("Rendered dungeon_bg.png")
+
+            cover = compose_menu_cover(
+                bg,
+                char_frames["alchemist"],
+                char_frames["boss_eclipse"],
+                [item_frames["ember_flask"], item_frames["cistern_water"], item_frames["pitch_oil"], item_frames["rune_catalyst"]],
+            )
+            cover.save(OUT_IMG / "menu_cover.png", "PNG")
+            cover.save(SCRATCH_DIR / "simya_menu_cover.png", "PNG")
+            print("Composed menu_cover.png")
+
+            icon = compose_app_icon(char_frames["alchemist"], item_frames["ember_flask"])
+            icon.save(OUT_IMG / "app_icon.png", "PNG")
+            install_platform_icons(icon)
+            print("Composed app_icon.png and installed platform icons")
 
         browser.close()
 
-    cover = compose_menu_cover(
-        bg,
-        char_frames["alchemist"],
-        char_frames["boss_eclipse"],
-        [item_frames["ember_flask"], item_frames["frost_vial"], item_frames["venom_extract"], item_frames["rune_catalyst"]],
-    )
-    cover.save(OUT_IMG / "menu_cover.png", "PNG")
-    cover.save(SCRATCH_DIR / "simya_menu_cover.png", "PNG")
-    print("Composed menu_cover.png")
-
-    icon = compose_app_icon(char_frames["alchemist"], item_frames["ember_flask"])
-    icon.save(OUT_IMG / "app_icon.png", "PNG")
-    install_platform_icons(icon)
-    print("Composed app_icon.png and installed platform icons")
-
-    make_contact_sheet([(k, item_frames[k]) for k in ITEMS], SCRATCH_DIR / "simya_items_sheet.png", cols=4)
-    make_contact_sheet([(k, char_frames[k]) for k in CHARS], SCRATCH_DIR / "simya_chars_sheet.png", cols=4)
+    make_contact_sheet([(k, item_frames[k]) for k in ITEMS], SCRATCH_DIR / "simya_v2_items_sheet.png", cols=4)
+    make_contact_sheet([(k, char_frames[k]) for k in CHARS], SCRATCH_DIR / "simya_v2_chars_sheet.png", cols=4)
     print("Done! Contact sheets saved to", SCRATCH_DIR)
 
 if __name__ == "__main__":

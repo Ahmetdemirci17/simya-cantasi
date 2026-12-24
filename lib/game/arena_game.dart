@@ -9,8 +9,9 @@ import '../models/alchemy_models.dart';
 import '../models/enemy_models.dart';
 
 /// Upper-screen dark gothic Flame arena displaying the 4-frame animated
-/// Plague-Doctor Alchemist, Enemy/Boss, dungeon candlelight, and rich
-/// transmutation VFX for every single reaction.
+/// Plague-Doctor Alchemist, Enemy/Boss, dungeon candlelight, elemental coats
+/// (Soaked, Oiled, Frozen, Shocked, Burning, Poisoned), and rich VFX for all
+/// 10 positive reactions & 4 negative anti-synergies.
 class ArenaGame extends FlameGame {
   ArenaGame({
     required this.enemySpec,
@@ -24,13 +25,6 @@ class ArenaGame extends FlameGame {
 
   _AnimatedFighter? _hero;
   _AnimatedFighter? _enemy;
-
-  bool _enemyShieldActive = false;
-  bool _playerShieldActive = false;
-  bool _enemyPoisoned = false;
-  bool _enemyBurning = false;
-  bool _enemyChilled = false;
-  bool _bossPhaseTwo = false;
 
   double _shakeTimer = 0.0;
   double _shakeIntensity = 0.0;
@@ -109,14 +103,14 @@ class ArenaGame extends FlameGame {
 
   void _syncFighterLayout() {
     if (size.x <= 0 || size.y <= 0) return;
-    final fighterH = min(size.y * 0.72, size.x * 0.40);
+    final fighterH = min(size.y * 0.72, size.x * 0.39);
     _hero?.setAnchorAndSize(
-      Vector2(size.x * 0.25, size.y * 0.90),
+      Vector2(size.x * 0.24, size.y * 0.92),
       Vector2.all(fighterH),
     );
     final bossScale = enemySpec.isBoss ? 1.12 : (enemySpec.isElite ? 1.05 : 1.0);
     _enemy?.setAnchorAndSize(
-      Vector2(size.x * 0.74, size.y * 0.90),
+      Vector2(size.x * 0.75, size.y * 0.92),
       Vector2.all(fighterH * bossScale),
     );
   }
@@ -127,21 +121,22 @@ class ArenaGame extends FlameGame {
     required bool enemyPoisoned,
     required bool enemyBurning,
     required bool enemyChilled,
+    required bool enemySoaked,
+    required bool enemyOiled,
+    required bool enemyFrozen,
+    required bool enemyShocked,
     required bool bossPhaseTwo,
   }) {
-    _playerShieldActive = playerHasShield;
-    _enemyShieldActive = enemyHasShield;
-    _enemyPoisoned = enemyPoisoned;
-    _enemyBurning = enemyBurning;
-    _enemyChilled = enemyChilled;
-    _bossPhaseTwo = bossPhaseTwo;
-
-    _hero?.hasShield = _playerShieldActive;
-    _enemy?.hasShield = _enemyShieldActive;
-    _enemy?.isPoisoned = _enemyPoisoned;
-    _enemy?.isBurning = _enemyBurning;
-    _enemy?.isChilled = _enemyChilled;
-    _enemy?.isPhaseTwo = _bossPhaseTwo;
+    _hero?.hasShield = playerHasShield;
+    _enemy?.hasShield = enemyHasShield;
+    _enemy?.isPoisoned = enemyPoisoned;
+    _enemy?.isBurning = enemyBurning;
+    _enemy?.isChilled = enemyChilled;
+    _enemy?.isSoaked = enemySoaked;
+    _enemy?.isOiled = enemyOiled;
+    _enemy?.isFrozen = enemyFrozen;
+    _enemy?.isShocked = enemyShocked;
+    _enemy?.isPhaseTwo = bossPhaseTwo;
   }
 
   void triggerShake(double intensity, double duration) {
@@ -149,31 +144,61 @@ class ArenaGame extends FlameGame {
     _shakeTimer = max(_shakeTimer, duration);
   }
 
-  Vector2 get _heroCenter =>
-      _hero != null ? Vector2(_hero!.basePos.x, _hero!.basePos.y - _hero!.size.y * 0.48) : Vector2(size.x * 0.25, size.y * 0.55);
+  Vector2 get _heroCenter => _hero != null
+      ? Vector2(_hero!.basePos.x, _hero!.basePos.y - _hero!.size.y * 0.48)
+      : Vector2(size.x * 0.24, size.y * 0.55);
 
-  Vector2 get _enemyCenter =>
-      _enemy != null ? Vector2(_enemy!.basePos.x, _enemy!.basePos.y - _enemy!.size.y * 0.48) : Vector2(size.x * 0.74, size.y * 0.55);
+  Vector2 get _enemyCenter => _enemy != null
+      ? Vector2(_enemy!.basePos.x, _enemy!.basePos.y - _enemy!.size.y * 0.48)
+      : Vector2(size.x * 0.75, size.y * 0.55);
 
-  void playItemCastFx(ElementType element, {int damage = 0, int shield = 0, int heal = 0}) {
+  void playItemCastFx(
+    ElementType? element, {
+    int damage = 0,
+    int shield = 0,
+    int heal = 0,
+    String? affinityTag,
+    Color? affinityColor,
+    bool shattered = false,
+  }) {
     _hero?.triggerLunge(1.0);
     final hc = _heroCenter;
     final ec = _enemyCenter;
+    final primary = element?.color ?? const Color(0xFFC49B54);
+    final glow = element?.glowColor ?? const Color(0xFFF0D594);
+
+    add(
+      _ArcBoltComponent(
+        start: hc,
+        end: ec,
+        color: glow,
+        coreColor: primary,
+        jagged: element == ElementType.volt,
+      ),
+    );
 
     if (damage > 0) {
       _enemy?.triggerHitFlash();
-      add(
-        _ArcBoltComponent(
-          start: hc,
-          end: ec,
-          color: element.glowColor,
-          coreColor: element.color,
-          jagged: element == ElementType.volt,
-        ),
-      );
-      add(_ParticleBurst(origin: ec, primary: element.color, secondary: element.glowColor, count: 10));
-      add(_FloatingLabel(text: '-$damage', start: Vector2(ec.x, ec.y - 26), color: element.glowColor, fontSize: 16));
+      add(_ParticleBurst(origin: ec, primary: primary, secondary: glow, count: 12));
+      add(_FloatingLabel(
+        text: '-$damage',
+        start: Vector2(ec.x, ec.y - 26),
+        color: affinityColor ?? glow,
+        fontSize: affinityTag != null ? 18 : 16,
+      ));
+    } else if (affinityTag != null) {
+      add(_ParticleBurst(origin: ec, primary: const Color(0xFF8C8994), secondary: primary, count: 8));
     }
+
+    if (affinityTag != null) {
+      add(_FloatingLabel(
+        text: affinityTag,
+        start: Vector2(ec.x, ec.y - 46),
+        color: affinityColor ?? const Color(0xFFF0D594),
+        fontSize: 12.5,
+      ));
+    }
+
     if (shield > 0) {
       add(_ParticleBurst(origin: hc, primary: const Color(0xFF7DC2D6), secondary: const Color(0xFFD8F6FF), count: 8, gravity: -30));
       add(_FloatingLabel(text: '+$shield Kalkan', start: Vector2(hc.x, hc.y - 28), color: const Color(0xFFD8F6FF), fontSize: 13));
@@ -182,14 +207,20 @@ class ArenaGame extends FlameGame {
       add(_ParticleBurst(origin: hc, primary: const Color(0xFF4F9E68), secondary: const Color(0xFFB5F0C5), count: 8, gravity: -45));
       add(_FloatingLabel(text: '+$heal Can', start: Vector2(hc.x, hc.y - 44), color: const Color(0xFFB5F0C5), fontSize: 13));
     }
+    if (shattered) {
+      add(_FloatingLabel(
+        text: 'ŞİŞE KIRILDI!',
+        start: Vector2(hc.x, hc.y - 62),
+        color: const Color(0xFFFF8E7A),
+        fontSize: 11.5,
+      ));
+    }
   }
 
   void playReactionFx(
     ReactionType type,
     String titleTr, {
-    int damage = 0,
-    int shield = 0,
-    int heal = 0,
+    bool isMasterSynthesis = false,
   }) {
     final hc = _heroCenter;
     final ec = _enemyCenter;
@@ -198,60 +229,77 @@ class ArenaGame extends FlameGame {
     add(
       _FloatingLabel(
         text: titleTr.toUpperCase(),
-        start: Vector2(size.x * 0.5, size.y * 0.24),
+        start: Vector2(size.x * 0.5, size.y * 0.26),
         color: recipe.color,
-        fontSize: 14.5,
-        duration: 1.05,
+        fontSize: recipe.isNegative ? 13.5 : 15.0,
+        duration: 1.15,
       ),
     );
 
-    if (type == ReactionType.resonance) {
-      add(_ShockRing(center: hc, maxRadius: 68, color: const Color(0xFFF0D594)));
+    if (recipe.isNegative) {
+      // Negative Anti-Synergy fizzle grey/crimson smoke cloud
+      triggerShake(3.5, 0.22);
+      add(_ParticleBurst(
+        origin: ec,
+        primary: const Color(0xFF76747D),
+        secondary: const Color(0xFFC9343E),
+        count: 18,
+        minSpeed: 20,
+        maxSpeed: 85,
+        gravity: -40,
+      ));
       return;
     }
 
-    triggerShake(type == ReactionType.hellfire || type == ReactionType.crimsonArc ? 7.5 : 5.0, 0.28);
+    triggerShake(6.5, 0.30);
 
     switch (type) {
-      case ReactionType.scaldingSteam:
-        add(_ParticleBurst(origin: ec, primary: const Color(0xFFD8C9B8), secondary: const Color(0xFFE06528), count: 22, minSpeed: 40, maxSpeed: 130, gravity: -60));
-        add(_ShockRing(center: ec, maxRadius: 90, color: const Color(0xFFD8C9B8)));
+      case ReactionType.electroShock:
+      case ReactionType.superconductArc:
+      case ReactionType.plasmaSpark:
+        add(_ArcBoltComponent(start: hc, end: ec, color: const Color(0xFFFFF1A8), coreColor: const Color(0xFFE5B53A), jagged: true, thickness: 5.5));
+        add(_ShockRing(center: ec, maxRadius: 96, color: recipe.color));
+        add(_ParticleBurst(origin: ec, primary: const Color(0xFFFFF1A8), secondary: const Color(0xFF3A8FD6), count: 22));
+        _enemy?.triggerHitFlash();
+      case ReactionType.solidFreeze:
+        add(_ShockRing(center: ec, maxRadius: 94, color: const Color(0xFF9BE7FF)));
+        add(_ParticleBurst(origin: ec, primary: const Color(0xFF9BE7FF), secondary: const Color(0xFF3A8FD6), count: 22, gravity: 40));
+        _enemy?.triggerHitFlash();
+      case ReactionType.thermalShatter:
+        add(_ShockRing(center: ec, maxRadius: 108, color: const Color(0xFFFFB266)));
+        add(_ParticleBurst(origin: ec, primary: const Color(0xFFFF6E2E), secondary: const Color(0xFFD8F6FF), count: 26, minSpeed: 60, maxSpeed: 170));
+        _enemy?.triggerHitFlash();
+      case ReactionType.hellfireBlast:
+      case ReactionType.gasDetonation:
+        add(_ParticleBurst(origin: ec, primary: const Color(0xFFFF6E2E), secondary: const Color(0xFF8E5B32), count: 28, minSpeed: 50, maxSpeed: 165, gravity: -80));
+        add(_ShockRing(center: ec, maxRadius: 108, color: recipe.color));
         _enemy?.triggerHitFlash();
       case ReactionType.corrosiveBile:
-        add(_ParticleBurst(origin: ec, primary: const Color(0xFF9EE04E), secondary: const Color(0xFFB52B3B), count: 20, gravity: 180));
-        add(_ShockRing(center: ec, maxRadius: 80, color: const Color(0xFF74B33D)));
+      case ReactionType.toxicMire:
+        add(_ParticleBurst(origin: ec, primary: const Color(0xFF9EE04E), secondary: const Color(0xFF3A8FD6), count: 22, gravity: 150));
+        add(_ShockRing(center: ec, maxRadius: 88, color: recipe.color));
         _enemy?.triggerHitFlash();
-      case ReactionType.crimsonArc:
-        add(_ArcBoltComponent(start: hc, end: ec, color: const Color(0xFFFFB84D), coreColor: const Color(0xFFE06528), jagged: true, thickness: 5.5));
-        add(_ParticleBurst(origin: ec, primary: const Color(0xFFFFE57F), secondary: const Color(0xFFE06528), count: 18));
-        _enemy?.triggerHitFlash();
-      case ReactionType.abyssalRime:
-        add(_ShockRing(center: hc, maxRadius: 88, color: const Color(0xFF7DC2D6)));
-        add(_ParticleBurst(origin: ec, primary: const Color(0xFF7DC2D6), secondary: const Color(0xFF3E8273), count: 16, gravity: -20));
-      case ReactionType.plagueMiasma:
-        add(_ArcBoltComponent(start: ec, end: hc, color: const Color(0xFF8AE0C8), coreColor: const Color(0xFF74B33D), jagged: false, thickness: 4.5));
-        add(_ParticleBurst(origin: ec, primary: const Color(0xFF72C97D), secondary: const Color(0xFF3E8273), count: 18, gravity: -35));
-        _enemy?.triggerHitFlash();
-      case ReactionType.hellfire:
-        add(_ParticleBurst(origin: ec, primary: const Color(0xFFFF6E2E), secondary: const Color(0xFF2B130B), count: 28, minSpeed: 50, maxSpeed: 165, gravity: -90));
-        add(_ShockRing(center: ec, maxRadius: 105, color: const Color(0xFFFF6E2E)));
-        _enemy?.triggerHitFlash();
-      case ReactionType.cryoShock:
-        add(_ArcBoltComponent(start: hc, end: ec, color: const Color(0xFFE6FAFF), coreColor: const Color(0xFFE5B53A), jagged: true, thickness: 5.5));
-        add(_ShockRing(center: ec, maxRadius: 96, color: const Color(0xFFBCEBFF)));
-        _enemy?.triggerHitFlash();
-      case ReactionType.resonance:
+      case ReactionType.forbiddenResonance:
+        add(_ArcBoltComponent(start: ec, end: hc, color: const Color(0xFFFF6B78), coreColor: const Color(0xFFB52B3B), jagged: false, thickness: 4.5));
+        add(_ShockRing(center: ec, maxRadius: 92, color: const Color(0xFFFF6B78)));
+      case ReactionType.extinguish:
+      case ReactionType.washOff:
+      case ReactionType.insulation:
+      case ReactionType.frozenVenom:
         break;
     }
 
-    if (damage > 0) {
-      add(_FloatingLabel(text: '-$damage', start: Vector2(ec.x, ec.y - 34), color: recipe.color, fontSize: 18.5));
-    }
-    if (shield > 0) {
-      add(_FloatingLabel(text: '+$shield Kalkan', start: Vector2(hc.x, hc.y - 32), color: const Color(0xFFD8F6FF), fontSize: 14));
-    }
-    if (heal > 0) {
-      add(_FloatingLabel(text: '+$heal Can', start: Vector2(hc.x, hc.y - 50), color: const Color(0xFFB5F0C5), fontSize: 14));
+    if (isMasterSynthesis) {
+      add(_TransmutationCircleFx(center: hc));
+      add(
+        _FloatingLabel(
+          text: 'USTA SENTEZ! +10g',
+          start: Vector2(size.x * 0.5, size.y * 0.16),
+          color: const Color(0xFFF0D594),
+          fontSize: 15.5,
+          duration: 1.3,
+        ),
+      );
     }
   }
 
@@ -274,7 +322,20 @@ class ArenaGame extends FlameGame {
     required int hpLost,
     required int shieldBlocked,
     required int enemyShieldGained,
+    int enemyHealed = 0,
+    bool frozenSkipped = false,
   }) {
+    if (frozenSkipped) {
+      add(_ShockRing(center: _enemyCenter, maxRadius: 80, color: const Color(0xFF9BE7FF)));
+      add(_FloatingLabel(
+        text: 'DONDU!',
+        start: Vector2(_enemyCenter.x, _enemyCenter.y - 36),
+        color: const Color(0xFF9BE7FF),
+        fontSize: 16,
+      ));
+      return;
+    }
+
     if (hpLost > 0 || shieldBlocked > 0) {
       _enemy?.triggerLunge(-1.0);
       _hero?.triggerHitFlash();
@@ -295,6 +356,14 @@ class ArenaGame extends FlameGame {
         start: Vector2(_enemyCenter.x, _enemyCenter.y - 34),
         color: const Color(0xFFF0D594),
         fontSize: 13,
+      ));
+    }
+    if (enemyHealed > 0) {
+      add(_FloatingLabel(
+        text: '+$enemyHealed Can',
+        start: Vector2(_enemyCenter.x, _enemyCenter.y - 52),
+        color: const Color(0xFF9EE04E),
+        fontSize: 13.5,
       ));
     }
   }
@@ -341,7 +410,6 @@ class _DungeonBackdropComponent extends Component
     final rect = Rect.fromLTWH(0, 0, s.x, s.y);
 
     if (bgSprite != null) {
-      // Cover fit preserving aspect ratio
       final imgSize = bgSprite!.srcSize;
       final scale = max(s.x / imgSize.x, s.y / imgSize.y);
       final dw = imgSize.x * scale;
@@ -363,7 +431,6 @@ class _DungeonBackdropComponent extends Component
       );
     }
 
-    // Flickering warm brass candlelight breathing tint
     final flicker = 0.05 + 0.04 * sin(_t * 4.5);
     canvas.drawRect(
       rect,
@@ -447,6 +514,10 @@ class _AnimatedFighter extends PositionComponent {
   bool isPoisoned = false;
   bool isBurning = false;
   bool isChilled = false;
+  bool isSoaked = false;
+  bool isOiled = false;
+  bool isFrozen = false;
+  bool isShocked = false;
   bool isPhaseTwo = false;
 
   double _frameTimer = 0.0;
@@ -473,10 +544,13 @@ class _AnimatedFighter extends PositionComponent {
   @override
   void update(double dt) {
     super.update(dt);
-    _frameTimer += dt;
-    if (_frameTimer >= 0.22) {
-      _frameTimer = 0.0;
-      _frameIndex = (_frameIndex + 1) % 4;
+    // Frozen enemies pause their frame animation!
+    if (!isFrozen) {
+      _frameTimer += dt;
+      if (_frameTimer >= 0.22) {
+        _frameTimer = 0.0;
+        _frameIndex = (_frameIndex + 1) % 4;
+      }
     }
     if (_lungeTimer > 0) {
       _lungeTimer = max(0.0, _lungeTimer - dt);
@@ -495,7 +569,6 @@ class _AnimatedFighter extends PositionComponent {
     final cx = size.x * 0.5;
     final cy = size.y * 0.5;
 
-    // Boss Eclipse Phase II pulsing crimson aura
     if (isPhaseTwo) {
       canvas.drawCircle(
         Offset(cx, cy),
@@ -512,12 +585,29 @@ class _AnimatedFighter extends PositionComponent {
       );
     }
 
-    // Status tint overlay
     Paint? overridePaint;
     if (_hitFlash > 0) {
       overridePaint = Paint()
         ..colorFilter = const ColorFilter.mode(
           Color(0xBBFFFFFF),
+          BlendMode.srcATop,
+        );
+    } else if (isFrozen) {
+      overridePaint = Paint()
+        ..colorFilter = const ColorFilter.mode(
+          Color(0x669BE7FF),
+          BlendMode.srcATop,
+        );
+    } else if (isSoaked) {
+      overridePaint = Paint()
+        ..colorFilter = const ColorFilter.mode(
+          Color(0x443A8FD6),
+          BlendMode.srcATop,
+        );
+    } else if (isOiled) {
+      overridePaint = Paint()
+        ..colorFilter = const ColorFilter.mode(
+          Color(0x554D2B12),
           BlendMode.srcATop,
         );
     } else if (isChilled) {
@@ -556,7 +646,39 @@ class _AnimatedFighter extends PositionComponent {
       );
     }
 
-    // Alchemical frost-brass shield dome
+    // Ice crystal cage when Frozen
+    if (isFrozen) {
+      final icePath = Path()
+        ..moveTo(cx, cy - size.y * 0.44)
+        ..lineTo(cx + size.x * 0.36, cy)
+        ..lineTo(cx, cy + size.y * 0.44)
+        ..lineTo(cx - size.x * 0.36, cy)
+        ..close();
+      canvas.drawPath(
+        icePath,
+        Paint()..color = const Color(0x339BE7FF),
+      );
+      canvas.drawPath(
+        icePath,
+        Paint()
+          ..color = const Color(0xDDCCF5FF)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4,
+      );
+    }
+
+    // Electric spark ring when Shocked
+    if (isShocked) {
+      canvas.drawCircle(
+        Offset(cx, cy),
+        size.x * 0.42,
+        Paint()
+          ..color = const Color(0xCCFFE57F)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0,
+      );
+    }
+
     if (hasShield) {
       final domeColor = isHero
           ? const Color(0xFF7DC2D6)
@@ -787,7 +909,7 @@ class _FloatingLabel extends Component {
     required Vector2 start,
     required this.color,
     this.fontSize = 15,
-    this.duration = 0.9,
+    this.duration = 0.95,
   })  : _pos = start.clone(),
         super(priority: 40);
 
@@ -808,35 +930,25 @@ class _FloatingLabel extends Component {
 
   @override
   void render(Canvas canvas) {
-    final p = (_t / duration).clamp(0.0, 1.0);
-    final a = p < 0.65 ? 1.0 : ((1.0 - p) / 0.35).clamp(0.0, 1.0);
-    final stroke = TextPainter(
+    final alpha = (1.0 - (_t / duration)).clamp(0.0, 1.0);
+    final tp = TextPainter(
       text: TextSpan(
         text: text,
         style: TextStyle(
           fontSize: fontSize,
           fontWeight: FontWeight.w900,
-          foreground: Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 3.2
-            ..color = const Color(0xFF0D0C0F).withValues(alpha: a),
+          color: color.withValues(alpha: alpha),
+          shadows: [
+            Shadow(
+              color: const Color(0xFF0D0C0F).withValues(alpha: alpha),
+              blurRadius: 4,
+              offset: const Offset(1, 1),
+            ),
+          ],
         ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    final fill = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          fontSize: fontSize,
-          fontWeight: FontWeight.w900,
-          color: color.withValues(alpha: a),
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final off = Offset(_pos.x - fill.width * 0.5, _pos.y - fill.height * 0.5);
-    stroke.paint(canvas, off);
-    fill.paint(canvas, off);
+    tp.paint(canvas, Offset(_pos.x - tp.width * 0.5, _pos.y - tp.height * 0.5));
   }
 }

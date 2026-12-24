@@ -9,9 +9,10 @@ import 'sprite_frame_widget.dart';
 
 enum SatchelMode { combat, arrange }
 
-/// Interactive 4x4 stitched dark-leather Alchemy Satchel with antique brass
-/// studs, live synergy conduits, reaction-chain preview arcs, Ash Seals,
-/// Cursed Tiles, and full tap / drag-and-drop arrange & merge support.
+/// Interactive 4x4 stitched dark-leather Alchemy Satchel displaying each bottle's
+/// remaining finite charges (3/3 -> 2/3 -> 1/3), passive neighbor conduits,
+/// element glyph, tier badge (I/II/III), Ash Seals, Cursed Tiles, and full
+/// drag-and-drop arrange & merge support.
 class SatchelGridWidget extends StatefulWidget {
   const SatchelGridWidget({
     super.key,
@@ -22,7 +23,6 @@ class SatchelGridWidget extends StatefulWidget {
     this.swapSourceCoord,
     this.previewPlan,
     this.highlightedStepCoord,
-    this.showRecipeHints = true,
     this.onSlotTap,
     this.onMoveOrMerge,
   });
@@ -32,9 +32,8 @@ class SatchelGridWidget extends StatefulWidget {
   final SatchelMode mode;
   final SatchelCoord? selectedCoord;
   final SatchelCoord? swapSourceCoord;
-  final ChainPlan? previewPlan;
+  final CastPlan? previewPlan;
   final SatchelCoord? highlightedStepCoord;
-  final bool showRecipeHints;
   final ValueChanged<SatchelCoord>? onSlotTap;
   final void Function(SatchelCoord from, SatchelCoord to)? onMoveOrMerge;
 
@@ -70,15 +69,13 @@ class _SatchelGridWidgetState extends State<SatchelGridWidget>
 
   @override
   Widget build(BuildContext context) {
-    final activeLinks = ReactionResolver.findAllActiveLinks(
+    final passiveLinks = ReactionResolver.findPassiveConduitLinks(
       items: widget.items,
       cursedTiles: widget.cursedTiles,
-      includeUsed: widget.mode == SatchelMode.arrange,
     );
 
     final selectedItem =
         widget.selectedCoord != null ? _itemAt(widget.selectedCoord!) : null;
-    final activationOrder = widget.previewPlan?.activationOrder ?? const [];
 
     return Container(
       padding: const EdgeInsets.all(8),
@@ -96,7 +93,6 @@ class _SatchelGridWidgetState extends State<SatchelGridWidget>
       ),
       child: Stack(
         children: [
-          // Subtle inner stitching border
           Positioned.fill(
             child: IgnorePointer(
               child: CustomPaint(
@@ -104,7 +100,6 @@ class _SatchelGridWidgetState extends State<SatchelGridWidget>
               ),
             ),
           ),
-          // 4x4 grid + synergy overlay painter
           AspectRatio(
             aspectRatio: 1.0,
             child: LayoutBuilder(
@@ -113,24 +108,22 @@ class _SatchelGridWidgetState extends State<SatchelGridWidget>
                 final cellSize = (constraints.maxWidth - gap * 3) / 4.0;
                 return Stack(
                   children: [
-                    // Subtle ambient synergy lines underneath slots
                     Positioned.fill(
                       child: IgnorePointer(
                         child: AnimatedBuilder(
                           animation: _pulseCtrl,
                           builder: (_, _) => CustomPaint(
-                            painter: _SynergyLinesPainter(
+                            painter: _PassiveLinksPainter(
                               cellSize: cellSize,
                               gap: gap,
-                              links: activeLinks,
-                              previewPlan: widget.previewPlan,
+                              links: passiveLinks,
+                              selectedCoord: widget.selectedCoord,
                               pulse: _pulseCtrl.value,
                             ),
                           ),
                         ),
                       ),
                     ),
-                    // Interactive cells
                     for (var r = 0; r < 4; r++)
                       for (var c = 0; c < 4; c++)
                         Positioned(
@@ -142,9 +135,6 @@ class _SatchelGridWidgetState extends State<SatchelGridWidget>
                             coord: SatchelCoord(c, r),
                             item: _itemAt(SatchelCoord(c, r)),
                             selectedItem: selectedItem,
-                            stepNumber: activationOrder
-                                    .indexOf(SatchelCoord(c, r)) +
-                                1,
                           ),
                         ),
                   ],
@@ -161,13 +151,13 @@ class _SatchelGridWidgetState extends State<SatchelGridWidget>
     required SatchelCoord coord,
     required SatchelItem? item,
     required SatchelItem? selectedItem,
-    required int stepNumber,
   }) {
     final isCursed = widget.cursedTiles.contains(coord);
     final isSelected = widget.selectedCoord == coord;
     final isSwapSrc = widget.swapSourceCoord == coord;
     final isStepHighlight = widget.highlightedStepCoord == coord;
-    final inPreview = stepNumber > 0;
+    final isNegativePreview = isSelected &&
+        (widget.previewPlan?.hasNegativeReaction ?? false);
     final canMergeHint = widget.mode == SatchelMode.arrange &&
         selectedItem != null &&
         item != null &&
@@ -179,9 +169,8 @@ class _SatchelGridWidgetState extends State<SatchelGridWidget>
       item: item,
       isCursed: isCursed,
       isSelected: isSelected || isSwapSrc,
+      isNegativePreview: isNegativePreview,
       isStepHighlight: isStepHighlight,
-      inPreview: inPreview,
-      stepNumber: stepNumber,
       canMergeHint: canMergeHint,
       onTap: () => widget.onSlotTap?.call(coord),
     );
@@ -242,9 +231,8 @@ class _SatchelSlotTile extends StatelessWidget {
     required this.item,
     required this.isCursed,
     required this.isSelected,
+    required this.isNegativePreview,
     required this.isStepHighlight,
-    required this.inPreview,
-    required this.stepNumber,
     required this.canMergeHint,
     required this.onTap,
   });
@@ -253,28 +241,30 @@ class _SatchelSlotTile extends StatelessWidget {
   final SatchelItem? item;
   final bool isCursed;
   final bool isSelected;
+  final bool isNegativePreview;
   final bool isStepHighlight;
-  final bool inPreview;
-  final int stepNumber;
   final bool canMergeHint;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final elemColor = item?.spec.element.color ?? GrimoireColors.brassDark;
+    final lastCharge = item != null && item!.charges == 1;
     final borderColor = canMergeHint
         ? GrimoireColors.volt
-        : isStepHighlight
-            ? GrimoireColors.brassHi
-            : isSelected
+        : isNegativePreview
+            ? GrimoireColors.danger
+            : isStepHighlight
                 ? GrimoireColors.brassHi
-                : inPreview
-                    ? elemColor
+                : isSelected
+                    ? GrimoireColors.brassHi
                     : isCursed
                         ? GrimoireColors.danger
-                        : (item != null
-                            ? elemColor.withValues(alpha: 0.72)
-                            : const Color(0xFF3E2D26));
+                        : lastCharge
+                            ? GrimoireColors.danger.withValues(alpha: 0.85)
+                            : (item != null
+                                ? elemColor.withValues(alpha: 0.78)
+                                : const Color(0xFF3E2D26));
 
     return GestureDetector(
       onTap: onTap,
@@ -289,12 +279,12 @@ class _SatchelSlotTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(11),
           border: Border.all(
             color: borderColor,
-            width: (isSelected || isStepHighlight || canMergeHint) ? 2.5 : 1.5,
+            width: (isSelected || isStepHighlight || canMergeHint) ? 2.6 : 1.5,
           ),
           boxShadow: (isSelected || isStepHighlight || canMergeHint)
               ? [
                   BoxShadow(
-                    color: borderColor.withValues(alpha: 0.5),
+                    color: borderColor.withValues(alpha: 0.55),
                     blurRadius: 8,
                   ),
                 ]
@@ -303,7 +293,6 @@ class _SatchelSlotTile extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: Stack(
           children: [
-            // Cursed Tile indicator
             if (isCursed)
               Center(
                 child: Column(
@@ -312,7 +301,7 @@ class _SatchelSlotTile extends StatelessWidget {
                     Icon(
                       Icons.crisis_alert_rounded,
                       color: GrimoireColors.danger.withValues(alpha: 0.9),
-                      size: 24,
+                      size: 22,
                     ),
                     const Text(
                       'LANET',
@@ -326,7 +315,6 @@ class _SatchelSlotTile extends StatelessWidget {
                 ),
               ),
 
-            // Empty stitched leather recess dot
             if (!isCursed && item == null)
               Center(
                 child: Container(
@@ -343,36 +331,36 @@ class _SatchelSlotTile extends StatelessWidget {
                 ),
               ),
 
-            // Alchemy item sprite + directional conduits + tier badge
             if (item != null) ...[
+              // Bottle 4-frame sprite
               Positioned.fill(
                 child: Padding(
-                  padding: const EdgeInsets.all(6),
+                  padding: const EdgeInsets.fromLTRB(6, 5, 6, 13),
                   child: SpriteSheetFrame(
                     flameImageName: item!.spec.flameImageName,
                     fallbackColor: item!.spec.element.color,
-                    dimmed: item!.usedThisTurn || item!.ashSealed,
-                    animate: !item!.usedThisTurn && !item!.ashSealed,
+                    dimmed: item!.ashSealed,
+                    animate: !item!.ashSealed,
                   ),
                 ),
               ),
 
-              // Directional Conduit Pips (▲ ► ▼ ◄)
-              if (item!.spec.conduits.up)
-                _ConduitPip(alignment: Alignment.topCenter, color: elemColor),
-              if (item!.spec.conduits.down)
-                _ConduitPip(alignment: Alignment.bottomCenter, color: elemColor),
-              if (item!.spec.conduits.left)
-                _ConduitPip(alignment: Alignment.centerLeft, color: elemColor),
-              if (item!.spec.conduits.right)
-                _ConduitPip(alignment: Alignment.centerRight, color: elemColor),
+              // Element glyph top-left
+              Positioned(
+                top: 2,
+                left: 3,
+                child: Text(
+                  item!.spec.element.iconGlyph,
+                  style: const TextStyle(fontSize: 10.5, height: 1.0),
+                ),
+              ),
 
               // Tier Roman badge (I/II/III) top-right
               Positioned(
-                top: 3,
+                top: 2,
                 right: 3,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  padding: const EdgeInsets.symmetric(horizontal: 3.5, vertical: 0.5),
                   decoration: BoxDecoration(
                     color: item!.tier >= 3
                         ? const Color(0xFF8C2029)
@@ -390,7 +378,7 @@ class _SatchelSlotTile extends StatelessWidget {
                   child: Text(
                     item!.tierRoman,
                     style: const TextStyle(
-                      fontSize: 8.5,
+                      fontSize: 8,
                       fontWeight: FontWeight.w900,
                       color: GrimoireColors.parchment,
                     ),
@@ -398,7 +386,7 @@ class _SatchelSlotTile extends StatelessWidget {
                 ),
               ),
 
-              // Merge hint pill
+              // Merge hint pill (Shop / Arrange mode)
               if (canMergeHint)
                 Positioned(
                   bottom: 2,
@@ -411,7 +399,7 @@ class _SatchelSlotTile extends StatelessWidget {
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: const Text(
-                      'BİRLEŞTİR',
+                      'DAMIT',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 7.5,
@@ -422,51 +410,60 @@ class _SatchelSlotTile extends StatelessWidget {
                   ),
                 ),
 
-              // Chain Preview Step Badge (1, 2, 3...)
-              if (inPreview && !canMergeHint)
+              // Finite Charge Pips (3/3 -> 2/3 -> 1/3!) bottom strip
+              if (!canMergeHint)
                 Positioned(
-                  top: 3,
+                  bottom: 2.5,
                   left: 3,
+                  right: 3,
                   child: Container(
-                    width: 17,
-                    height: 17,
+                    padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1.5),
                     decoration: BoxDecoration(
-                      color: elemColor,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: GrimoireColors.ink, width: 1.5),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      '$stepNumber',
-                      style: const TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w900,
-                        color: GrimoireColors.ink,
+                      color: const Color(0xD80D0C0F),
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(
+                        color: lastCharge
+                            ? GrimoireColors.danger
+                            : GrimoireColors.brassDark.withValues(alpha: 0.7),
+                        width: 0.8,
                       ),
                     ),
-                  ),
-                ),
-
-              // Used this turn veil
-              if (item!.usedThisTurn)
-                Positioned(
-                  bottom: 3,
-                  left: 4,
-                  right: 4,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 1),
-                    decoration: BoxDecoration(
-                      color: const Color(0xCC0D0C0F),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const Text(
-                      'BOŞ',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 7.5,
-                        fontWeight: FontWeight.w900,
-                        color: GrimoireColors.parchmentMuted,
-                      ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (var i = 0; i < item!.maxCharges; i++)
+                          Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 1.2),
+                            width: item!.maxCharges > 3 ? 5.2 : 6.2,
+                            height: item!.maxCharges > 3 ? 5.2 : 6.2,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: i < item!.charges
+                                  ? (lastCharge
+                                      ? GrimoireColors.danger
+                                      : elemColor)
+                                  : const Color(0xFF2C272D),
+                              border: Border.all(
+                                color: i < item!.charges
+                                    ? GrimoireColors.parchment.withValues(alpha: 0.7)
+                                    : const Color(0xFF47414B),
+                                width: 0.6,
+                              ),
+                            ),
+                          ),
+                        const SizedBox(width: 2.5),
+                        Text(
+                          '${item!.charges}/${item!.maxCharges}',
+                          style: TextStyle(
+                            fontSize: 7.5,
+                            fontWeight: FontWeight.w900,
+                            color: lastCharge
+                                ? const Color(0xFFFF7A88)
+                                : GrimoireColors.parchment,
+                            height: 1.0,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -503,30 +500,6 @@ class _SatchelSlotTile extends StatelessWidget {
   }
 }
 
-class _ConduitPip extends StatelessWidget {
-  const _ConduitPip({required this.alignment, required this.color});
-
-  final Alignment alignment;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: alignment,
-      child: Container(
-        margin: const EdgeInsets.all(1.5),
-        width: 5,
-        height: 5,
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.9),
-          shape: BoxShape.circle,
-          border: Border.all(color: GrimoireColors.ink, width: 0.6),
-        ),
-      ),
-    );
-  }
-}
-
 class _SatchelStitchPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
@@ -534,7 +507,6 @@ class _SatchelStitchPainter extends CustomPainter {
       ..color = GrimoireColors.brassDark.withValues(alpha: 0.5)
       ..strokeWidth = 1.2
       ..style = PaintingStyle.stroke;
-    // Four brass corner rivets
     for (final off in [
       const Offset(4, 4),
       Offset(size.width - 4, 4),
@@ -550,19 +522,19 @@ class _SatchelStitchPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class _SynergyLinesPainter extends CustomPainter {
-  _SynergyLinesPainter({
+class _PassiveLinksPainter extends CustomPainter {
+  _PassiveLinksPainter({
     required this.cellSize,
     required this.gap,
     required this.links,
-    required this.previewPlan,
+    required this.selectedCoord,
     required this.pulse,
   });
 
   final double cellSize;
   final double gap;
-  final List<(SatchelCoord, SatchelCoord, ReactionRecipe)> links;
-  final ChainPlan? previewPlan;
+  final List<(SatchelCoord, SatchelCoord, Color)> links;
+  final SatchelCoord? selectedCoord;
   final double pulse;
 
   Offset _center(SatchelCoord c) => Offset(
@@ -574,45 +546,24 @@ class _SynergyLinesPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final glowPulse = 0.45 + 0.35 * sin(pulse * pi * 2);
 
-    // Subtle lines between all currently compatible neighbors
-    for (final (a, b, recipe) in links) {
-      final p1 = _center(a);
-      final p2 = _center(b);
+    for (final (a, b, color) in links) {
+      final touchesSel = selectedCoord == a || selectedCoord == b;
       canvas.drawLine(
-        p1,
-        p2,
+        _center(a),
+        _center(b),
         Paint()
-          ..color = recipe.color.withValues(alpha: 0.25 + glowPulse * 0.18)
-          ..strokeWidth = 3.0
+          ..color = color.withValues(
+            alpha: touchesSel ? 0.85 : (0.22 + glowPulse * 0.16),
+          )
+          ..strokeWidth = touchesSel ? 4.5 : 2.5
           ..strokeCap = StrokeCap.round,
       );
-    }
-
-    // Bright glowing reaction arcs for the active preview ChainPlan
-    final plan = previewPlan;
-    if (plan != null) {
-      for (final step in plan.steps) {
-        if (!step.isReaction || step.fromCoord == null || step.toCoord == null) {
-          continue;
-        }
-        final recipe = ReactionCatalog.byType(step.reactionType!);
-        final p1 = _center(step.fromCoord!);
-        final p2 = _center(step.toCoord!);
-        canvas.drawLine(
-          p1,
-          p2,
-          Paint()
-            ..color = recipe.color.withValues(alpha: 0.9)
-            ..strokeWidth = 5.5
-            ..strokeCap = StrokeCap.round,
-        );
-      }
     }
   }
 
   @override
-  bool shouldRepaint(covariant _SynergyLinesPainter oldDelegate) =>
+  bool shouldRepaint(covariant _PassiveLinksPainter oldDelegate) =>
       oldDelegate.pulse != pulse ||
-      oldDelegate.previewPlan != previewPlan ||
+      oldDelegate.selectedCoord != selectedCoord ||
       oldDelegate.links.length != links.length;
 }

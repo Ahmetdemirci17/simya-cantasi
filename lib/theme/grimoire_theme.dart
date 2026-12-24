@@ -18,10 +18,13 @@ class GrimoireColors {
 
   // Deep alchemy element tones
   static const Color ember = Color(0xFFE06528);
+  static const Color water = Color(0xFF3A8FD6);
   static const Color frost = Color(0xFF7DC2D6);
   static const Color venom = Color(0xFF74B33D);
   static const Color volt = Color(0xFFE5B53A);
+  static const Color oil = Color(0xFF8E5B32);
   static const Color bloodHoney = Color(0xFFB52B3B);
+  static const Color bloodVoid = Color(0xFFB52B3B);
   static const Color voidAsh = Color(0xFF3E8273);
 
   static const Color danger = Color(0xFFC9343E);

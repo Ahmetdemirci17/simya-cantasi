@@ -191,6 +191,65 @@ def synth_lose() -> list[float]:
     return out
 
 
+def synth_splash() -> list[float]:
+    n = int(SR * 0.36)
+    rng = random.Random(505)
+    out = []
+    lp = 0.0
+    for i in range(n):
+        t = i / SR
+        env = math.sin(min(1.0, t / 0.03) * math.pi / 2) * math.exp(-t * 6.8)
+        noise = rng.random() * 2 - 1
+        lp = 0.38 * noise + 0.62 * lp
+        plop = math.sin(2 * math.pi * (240 + 460 * math.exp(-t * 14.0)) * t) * math.exp(-t * 12.0)
+        out.append((lp * 0.62 + plop * 0.45) * env * 0.78)
+    return out
+
+
+def synth_extinguish() -> list[float]:
+    n = int(SR * 0.44)
+    rng = random.Random(606)
+    out = []
+    prev = 0.0
+    for i in range(n):
+        t = i / SR
+        env = math.exp(-t * 5.0) * (1.0 - math.exp(-t * 90.0))
+        noise = rng.random() * 2 - 1
+        hp = noise - 0.80 * prev
+        prev = noise
+        droop = math.sin(2 * math.pi * (320.0 * math.exp(-t * 3.5) + 95.0) * t) * 0.28
+        out.append((hp * 0.72 + droop) * env * 0.72)
+    return out
+
+
+def synth_shatter() -> list[float]:
+    n = int(SR * 0.42)
+    rng = random.Random(707)
+    shards = [
+        (0.0, 2100.0),
+        (0.02, 2840.0),
+        (0.045, 3420.0),
+        (0.07, 1780.0),
+        (0.11, 2610.0),
+        (0.15, 3910.0),
+    ]
+    out = [0.0] * n
+    for i in range(n):
+        t = i / SR
+        crack = (rng.random() * 2 - 1) * math.exp(-t * 24.0) * 0.65
+        out[i] += crack
+    for st, freq in shards:
+        s = int(st * SR)
+        for i in range(s, n):
+            t = (i - s) / SR
+            env = math.exp(-t * 18.0)
+            out[i] += (
+                0.42 * math.sin(2 * math.pi * freq * t)
+                + 0.22 * math.sin(2 * math.pi * freq * 1.41 * t)
+            ) * env * 0.45
+    return out
+
+
 def main() -> None:
     effects = {
         "sfx_select.wav": synth_select,
@@ -205,6 +264,9 @@ def main() -> None:
         "sfx_enemy_hit.wav": synth_enemy_hit,
         "sfx_win.wav": synth_win,
         "sfx_lose.wav": synth_lose,
+        "sfx_splash.wav": synth_splash,
+        "sfx_extinguish.wav": synth_extinguish,
+        "sfx_shatter.wav": synth_shatter,
     }
     for fname, fn in effects.items():
         save_wav(fname, fn())

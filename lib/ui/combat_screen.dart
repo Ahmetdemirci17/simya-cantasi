@@ -72,6 +72,10 @@ class _CombatScreenState extends State<CombatScreen> {
       enemyPoisoned: _engine.enemyPoison > 0,
       enemyBurning: _engine.enemyBurn > 0,
       enemyChilled: _engine.enemyChill > 0,
+      enemySoaked: _engine.enemySoaked > 0,
+      enemyOiled: _engine.enemyOiled > 0,
+      enemyFrozen: _engine.enemyFrozen,
+      enemyShocked: _engine.enemyShocked > 0,
       bossPhaseTwo: _engine.bossInPhaseTwo,
     );
   }
@@ -104,9 +108,9 @@ class _CombatScreenState extends State<CombatScreen> {
       return;
     }
 
-    // Two-step safe cast: tap already-selected flask to FIRE immediately!
+    // Two-step safe cast: tap already-selected flask to THROW immediately!
     if (_engine.selectedCoord == coord && _engine.canCommitSelected()) {
-      _fireSelectedChain();
+      _fireSelectedCast();
       return;
     }
 
@@ -117,11 +121,18 @@ class _CombatScreenState extends State<CombatScreen> {
     });
   }
 
-  Future<void> _fireSelectedChain() async {
+  Future<void> _fireSelectedCast() async {
     if (_resolving || !_engine.canCommitSelected()) return;
-    final plan = _engine.commitSelectedChain();
+    final plan = _engine.commitSelectedCast();
     if (plan == null) return;
-    await _playChainSequence(plan);
+    await _playCastSequence(plan);
+  }
+
+  Future<void> _fireEmergencySpark() async {
+    if (_resolving) return;
+    final plan = _engine.commitEmergencySpark();
+    if (plan == null) return;
+    await _playCastSequence(plan);
   }
 
   Future<void> _fireMagnumOpus() async {
@@ -130,47 +141,70 @@ class _CombatScreenState extends State<CombatScreen> {
     if (plan == null) return;
     widget.soundManager.play(DarkSfx.magnum);
     _arena.playMagnumOpusFx();
-    await _playChainSequence(plan);
+    await _playCastSequence(plan);
   }
 
-  Future<void> _playChainSequence(ChainPlan plan) async {
+  Future<void> _playCastSequence(CastPlan plan) async {
     setState(() {
       _resolving = true;
       _swapMode = false;
       _swapSource = null;
+      _highlightedStepCoord = plan.itemCoord;
+      _statusBanner = plan.headlineTr;
     });
 
-    for (final step in plan.steps) {
-      if (!mounted) return;
-      if (step.isReaction && step.reactionType != null) {
-        final recipe = ReactionCatalog.byType(step.reactionType!);
-        widget.soundManager.playById(recipe.sfxId);
-        _arena.playReactionFx(
-          step.reactionType!,
-          step.labelTr,
-          damage: step.damage + step.piercingDamage,
-          shield: step.shield,
-          heal: step.heal,
-        );
-        setState(() {
-          _statusBanner = step.labelTr;
-        });
-        await Future<void>.delayed(const Duration(milliseconds: 210));
-      } else if (step.itemCoord != null && step.itemSpecId != null) {
-        final spec = ItemCatalog.byId(step.itemSpecId!);
-        widget.soundManager.play(DarkSfx.brewChain);
-        setState(() => _highlightedStepCoord = step.itemCoord);
-        _arena.playItemCastFx(
-          spec.element,
-          damage: step.damage + step.piercingDamage,
-          shield: step.shield,
-          heal: step.heal,
-        );
-        await Future<void>.delayed(const Duration(milliseconds: 145));
-      }
+    String? affTag;
+    Color? affColor;
+    switch (plan.affinity) {
+      case ElementalAffinity.weakness:
+        affTag = 'ZAAF ×1.6!';
+        affColor = const Color(0xFFFFE57F);
+      case ElementalAffinity.resistance:
+        affTag = 'DİRENÇ ×0.5';
+        affColor = const Color(0xFFA8967B);
+      case ElementalAffinity.immunity:
+        affTag = 'BAĞIŞIK!';
+        affColor = GrimoireColors.danger;
+      case ElementalAffinity.neutral:
+        if (plan.evadedBySwarm) {
+          affTag = 'KAÇINDI -%50';
+          affColor = const Color(0xFFA8967B);
+        }
+    }
+
+    if (!plan.isMagnumOpus) {
+      final castSfx = plan.element?.castSfxId ?? 'brew_chain';
+      widget.soundManager.playById(castSfx);
+      _arena.playItemCastFx(
+        plan.element,
+        damage: plan.totalDamage + plan.totalPiercingDamage,
+        shield: plan.totalShield,
+        heal: plan.totalHeal,
+        affinityTag: affTag,
+        affinityColor: affColor,
+        shattered: plan.willShatterBottle,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 220));
     }
 
     if (!mounted) return;
+
+    for (final rx in plan.triggeredReactions) {
+      final recipe = ReactionCatalog.byType(rx);
+      widget.soundManager.playById(recipe.sfxId);
+      _arena.playReactionFx(
+        rx,
+        recipe.nameTr,
+        isMasterSynthesis: plan.triggersMasterSynthesis,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 240));
+      if (!mounted) return;
+    }
+
+    if (plan.willShatterBottle) {
+      widget.soundManager.play(DarkSfx.shatter);
+    }
+
     _syncArena();
 
     if (_engine.newlyDiscoveredReactions.isNotEmpty) {
@@ -181,15 +215,26 @@ class _CombatScreenState extends State<CombatScreen> {
     setState(() {
       _highlightedStepCoord = null;
       _resolving = false;
-      if (plan.brokenSealCoords.isNotEmpty) {
-        _statusBanner = 'KÜL MÜHRÜ KIRILDI!';
+      if (plan.hasNegativeReaction) {
+        _statusBanner = plan.warningTr ?? plan.headlineTr;
+      } else if (plan.triggersMasterSynthesis) {
+        _statusBanner = 'USTA SENTEZ! +25 İmbik • +10 Kalkan • +10 Altın';
+      } else if (plan.willShatterBottle) {
+        _statusBanner = '${plan.labelTr} tükendi (0/3) ve kırıldı!';
       } else if (_engine.bossInPhaseTwo && _engine.enemySpec.isBoss) {
-        _statusBanner = 'DİKKAT: TUTULMA FAZ II BAŞLADI!';
+        _statusBanner = 'FAZ II! Düşman zaafları & bağışıklıkları değişti!';
       }
     });
 
     if (_engine.status == CombatStatus.victory) {
       await _onVictory();
+    } else if (_engine.status == CombatStatus.defeat) {
+      widget.soundManager.play(DarkSfx.lose);
+      await widget.repository.recordScore(
+        tier: widget.runState.difficulty,
+        score: widget.runState.score,
+      );
+      if (mounted) setState(() {});
     }
   }
 
@@ -209,17 +254,23 @@ class _CombatScreenState extends State<CombatScreen> {
       return;
     }
 
-    if (report.totalHpLost > 0 || report.shieldBlocked > 0) {
+    if (report.wasFrozenSkipped) {
+      widget.soundManager.play(DarkSfx.frost);
+    } else if (report.totalHpLost > 0 || report.shieldBlocked > 0) {
       widget.soundManager.play(DarkSfx.enemyHit);
     }
     _arena.playEnemyAttackFx(
       hpLost: report.totalHpLost,
       shieldBlocked: report.shieldBlocked,
       enemyShieldGained: report.enemyShieldGained,
+      enemyHealed: report.enemyHealedAmount,
+      frozenSkipped: report.wasFrozenSkipped,
     );
 
     if (report.ashSealedCoord != null) {
-      setState(() => _statusBanner = 'KÜL MÜHRÜ! Yanında tepkime patlatarak kır!');
+      setState(() => _statusBanner = 'KÜL MÜHRÜ! Pozitif bir tepkimeyle kır!');
+    } else if (report.traitEventTr != null) {
+      setState(() => _statusBanner = report.traitEventTr);
     }
 
     await Future<void>.delayed(const Duration(milliseconds: 420));
@@ -271,10 +322,81 @@ class _CombatScreenState extends State<CombatScreen> {
     });
   }
 
+  void _showEnemyTraitDialog() {
+    final spec = widget.enemySpec;
+    final weak = _engine.activeWeaknesses.map((e) => '${e.iconGlyph}${e.labelTr}').join(', ');
+    final res = _engine.activeResistances.map((e) => '${e.iconGlyph}${e.labelTr}').join(', ');
+    final imm = _engine.activeImmunities.map((e) => '${e.iconGlyph}${e.labelTr}').join(', ');
+
+    showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: GrimoireColors.slate,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: GrimoireColors.brass, width: 1.8),
+        ),
+        title: Text(
+          '${spec.nameTr} — ${spec.traitNameTr}',
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w900,
+            color: GrimoireColors.brassHi,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              spec.traitDescTr,
+              style: const TextStyle(fontSize: 13, color: GrimoireColors.parchment),
+            ),
+            const SizedBox(height: 10),
+            if (weak.isNotEmpty)
+              Text(
+                'Zaaf (×1.6): $weak',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF9EE04E),
+                ),
+              ),
+            if (res.isNotEmpty)
+              Text(
+                'Direnç (×0.5): $res',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: GrimoireColors.brass,
+                ),
+              ),
+            if (imm.isNotEmpty)
+              Text(
+                'Bağışıklık (×0): $imm',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFFFF7A88),
+                ),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Anladım'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final plan = _engine.previewPlan;
     final intent = _engine.currentIntent;
+    final showWarn = widget.runState.diffConfig.showAntiSynergyWarnings;
 
     return PortraitMobileShell(
       child: Scaffold(
@@ -309,16 +431,16 @@ class _CombatScreenState extends State<CombatScreen> {
 
                   // 2. Upper Dark Gothic Flame Battle Arena
                   SizedBox(
-                    height: 214,
+                    height: 196,
                     child: Stack(
                       children: [
                         GameWidget<ArenaGame>(game: _arena),
 
-                        // Hero & Enemy compact health overlays inside arena
+                        // Hero & Enemy HUD overlays
                         Positioned(
-                          top: 8,
-                          left: 10,
-                          right: 10,
+                          top: 6,
+                          left: 8,
+                          right: 8,
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -334,8 +456,11 @@ class _CombatScreenState extends State<CombatScreen> {
                                     '☠${_engine.playerPoison}',
                                 ],
                               ),
-                              // Enemy Intent Telegraph Pill
-                              _IntentPill(intent: intent),
+                              _IntentPill(
+                                intent: intent,
+                                isFrozen: _engine.enemyFrozen,
+                                isShocked: _engine.enemyShocked > 0,
+                              ),
                               _FighterHud(
                                 name: _engine.bossInPhaseTwo
                                     ? '${widget.enemySpec.nameTr} II'
@@ -346,16 +471,22 @@ class _CombatScreenState extends State<CombatScreen> {
                                 color: GrimoireColors.danger,
                                 alignEnd: true,
                                 statuses: [
+                                  if (_engine.enemySoaked > 0)
+                                    '💧${_engine.enemySoaked}',
+                                  if (_engine.enemyOiled > 0)
+                                    '🛢${_engine.enemyOiled}',
                                   if (_engine.enemyBurn > 0)
                                     '🔥${_engine.enemyBurn}',
                                   if (_engine.enemyPoison > 0)
                                     '☠${_engine.enemyPoison}',
+                                  if (_engine.enemyFrozen) '🧊DON',
                                   if (_engine.enemyChill > 0)
                                     '❄${_engine.enemyChill}',
-                                  if (_engine.enemyWeak > 0)
-                                    '◌${_engine.enemyWeak}',
+                                  if (_engine.enemyShocked > 0) '⚡ŞOK',
+                                  if (_engine.enemyBlighted > 0) '☣VEBA',
                                   if (_engine.enemyCurse > 0)
                                     '✦${_engine.enemyCurse}',
+                                  if (_engine.enemyFlameHaloActive) '🔥HALE',
                                 ],
                               ),
                             ],
@@ -364,21 +495,23 @@ class _CombatScreenState extends State<CombatScreen> {
 
                         if (_statusBanner != null)
                           Positioned(
-                            bottom: 8,
-                            left: 24,
-                            right: 24,
+                            bottom: 6,
+                            left: 18,
+                            right: 18,
                             child: IgnorePointer(
                               child: Center(
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 4,
+                                    horizontal: 10,
+                                    vertical: 3.5,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xDD0D0C0F),
+                                    color: const Color(0xE00D0C0F),
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                      color: GrimoireColors.brass,
+                                      color: _statusBanner!.startsWith('⚠')
+                                          ? GrimoireColors.danger
+                                          : GrimoireColors.brass,
                                       width: 1.4,
                                     ),
                                   ),
@@ -386,10 +519,12 @@ class _CombatScreenState extends State<CombatScreen> {
                                     _statusBanner!,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
+                                    style: TextStyle(
+                                      fontSize: 11,
                                       fontWeight: FontWeight.w900,
-                                      color: GrimoireColors.brassHi,
+                                      color: _statusBanner!.startsWith('⚠')
+                                          ? const Color(0xFFFF8A94)
+                                          : GrimoireColors.brassHi,
                                     ),
                                   ),
                                 ),
@@ -400,53 +535,125 @@ class _CombatScreenState extends State<CombatScreen> {
                     ),
                   ),
 
-                  // 3. Tactical Command Bar (Aether + Magnum Opus + Swap + End Turn)
+                  // 2.5 Enemy Weakness / Immunity / Trait Tactical Intel Strip
+                  InkWell(
+                    key: const Key('btn_enemy_intel'),
+                    onTap: _showEnemyTraitDialog,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4.5,
+                      ),
+                      color: const Color(0xFF141218),
+                      child: Row(
+                        children: [
+                          if (_engine.activeWeaknesses.isNotEmpty)
+                            _IntelBadge(
+                              label:
+                                  'ZAAF ${_engine.activeWeaknesses.map((e) => e.iconGlyph).join()}',
+                              bg: const Color(0xFF1E331A),
+                              border: const Color(0xFF74B33D),
+                              fg: const Color(0xFFC3F073),
+                            ),
+                          if (_engine.activeImmunities.isNotEmpty) ...[
+                            const SizedBox(width: 5),
+                            _IntelBadge(
+                              label:
+                                  'BAĞIŞIK ${_engine.activeImmunities.map((e) => e.iconGlyph).join()}',
+                              bg: const Color(0xFF361419),
+                              border: GrimoireColors.danger,
+                              fg: const Color(0xFFFF8A94),
+                            ),
+                          ],
+                          if (_engine.activeResistances.isNotEmpty) ...[
+                            const SizedBox(width: 5),
+                            _IntelBadge(
+                              label:
+                                  'DİR ${_engine.activeResistances.map((e) => e.iconGlyph).join()}',
+                              bg: const Color(0xFF2B2219),
+                              border: GrimoireColors.brassDark,
+                              fg: GrimoireColors.brassHi,
+                            ),
+                          ],
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'ⓘ ${widget.enemySpec.traitNameTr}',
+                              textAlign: TextAlign.right,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10.2,
+                                fontWeight: FontWeight.w800,
+                                color: GrimoireColors.parchmentMuted,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // 3. Tactical Command Bar (3/3 Actions + Magnum Opus + Swap + End Turn)
                   Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: const BoxDecoration(
                       color: GrimoireColors.slate,
                       border: Border.symmetric(
                         horizontal: BorderSide(
                           color: GrimoireColors.brassDark,
-                          width: 1.5,
+                          width: 1.4,
                         ),
                       ),
                     ),
                     child: Row(
                       children: [
-                        // Aether orbs
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (var i = 0; i < _engine.maxAether; i++)
-                              Container(
-                                margin: const EdgeInsets.only(right: 4),
-                                width: 15,
-                                height: 15,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: i < _engine.aether
-                                      ? GrimoireColors.volt
-                                      : const Color(0xFF2B2830),
-                                  border: Border.all(
+                        // 3-Action Flask Budget Orbs
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: GrimoireColors.ink,
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(
+                              color: GrimoireColors.brassDark,
+                              width: 1,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (var i = 0; i < _engine.maxAether; i++)
+                                Container(
+                                  margin: const EdgeInsets.only(right: 3),
+                                  width: 11,
+                                  height: 11,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
                                     color: i < _engine.aether
-                                        ? GrimoireColors.brassHi
-                                        : GrimoireColors.slateLight,
-                                    width: 1.4,
+                                        ? GrimoireColors.volt
+                                        : const Color(0xFF2B2830),
+                                    border: Border.all(
+                                      color: i < _engine.aether
+                                          ? GrimoireColors.brassHi
+                                          : GrimoireColors.slateLight,
+                                      width: 1.2,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            if (_engine.aether > _engine.maxAether)
                               Text(
-                                '+${_engine.aether - _engine.maxAether}',
+                                '${_engine.aether}/${_engine.maxAether}',
                                 style: const TextStyle(
-                                  fontSize: 11,
+                                  fontSize: 10.5,
                                   fontWeight: FontWeight.w900,
-                                  color: GrimoireColors.volt,
+                                  color: GrimoireColors.brassHi,
                                 ),
                               ),
-                          ],
+                            ],
+                          ),
                         ),
                         const SizedBox(width: 6),
                         // Alembic Pressure / Magnum Opus Button
@@ -458,7 +665,7 @@ class _CombatScreenState extends State<CombatScreen> {
                                 : null,
                             borderRadius: BorderRadius.circular(10),
                             child: Container(
-                              height: 30,
+                              height: 29,
                               decoration: BoxDecoration(
                                 color: GrimoireColors.ink,
                                 borderRadius: BorderRadius.circular(10),
@@ -527,7 +734,7 @@ class _CombatScreenState extends State<CombatScreen> {
                           child: Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 7,
-                              vertical: 6,
+                              vertical: 5.5,
                             ),
                             decoration: BoxDecoration(
                               color: _swapMode
@@ -560,7 +767,7 @@ class _CombatScreenState extends State<CombatScreen> {
                           child: Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 9,
-                              vertical: 6,
+                              vertical: 5.5,
                             ),
                             decoration: BoxDecoration(
                               color: const Color(0xFF7D2D16),
@@ -584,73 +791,128 @@ class _CombatScreenState extends State<CombatScreen> {
                     ),
                   ),
 
-                  // 4. Chain Preview Strip / Fire CTA
+                  // 4. Smart Cast Preview Strip / Fire CTA / Emergency 0-Flask Fallback
                   Container(
-                    height: 44,
+                    height: 48,
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    color: GrimoireColors.ink,
-                    child: plan != null
+                    color: (plan != null &&
+                            showWarn &&
+                            (plan.hasNegativeReaction ||
+                                plan.affinity == ElementalAffinity.immunity))
+                        ? const Color(0xFF2B1014)
+                        : GrimoireColors.ink,
+                    child: !_engine.hasUsableFlask
                         ? Row(
                             children: [
-                              Expanded(
+                              const Expanded(
                                 child: Text(
-                                  _summarizePlan(plan),
+                                  'Çanta boş! Tüm şişeler tükendi — zayıf acil kıvılcım kullan:',
                                   maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 10.8,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
                                     fontWeight: FontWeight.w800,
-                                    color: GrimoireColors.brassHi,
-                                    height: 1.15,
+                                    color: Color(0xFFFF8A94),
                                   ),
                                 ),
                               ),
                               const SizedBox(width: 8),
                               ElevatedButton(
-                                key: const Key('btn_fire_chain'),
-                                onPressed: _engine.canCommitSelected() &&
-                                        !_resolving
-                                    ? _fireSelectedChain
+                                key: const Key('btn_emergency_spark'),
+                                onPressed: _engine.aether >= 1 && !_resolving
+                                    ? _fireEmergencySpark
                                     : null,
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: GrimoireColors.ember,
-                                  foregroundColor: GrimoireColors.ink,
+                                  backgroundColor: GrimoireColors.danger,
+                                  foregroundColor: GrimoireColors.parchment,
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
+                                    horizontal: 10,
                                     vertical: 4,
                                   ),
                                   visualDensity: VisualDensity.compact,
                                 ),
                                 child: const Text(
-                                  'ATEŞLE',
+                                  'KIVILCIM (4)',
                                   style: TextStyle(
-                                    fontSize: 12,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w900,
                                   ),
                                 ),
                               ),
                             ],
                           )
-                        : Center(
-                            child: Text(
-                              _swapMode
-                                  ? 'Yer değiştirmek için 2 şişeye dokun.'
-                                  : 'Önizlemek için çantadaki bir şişeye dokun; tekrar dokun veya ATEŞLE.',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 10.8,
-                                fontWeight: FontWeight.w600,
-                                color: GrimoireColors.parchmentMuted,
+                        : plan != null
+                            ? Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      _summarizeCast(plan, showWarn: showWarn),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 10.6,
+                                        fontWeight: FontWeight.w800,
+                                        color: (showWarn &&
+                                                (plan.hasNegativeReaction ||
+                                                    plan.affinity ==
+                                                        ElementalAffinity
+                                                            .immunity))
+                                            ? const Color(0xFFFF8A94)
+                                            : GrimoireColors.brassHi,
+                                        height: 1.15,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  ElevatedButton(
+                                    key: const Key('btn_fire_chain'),
+                                    onPressed: _engine.canCommitSelected() &&
+                                            !_resolving
+                                        ? _fireSelectedCast
+                                        : null,
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: (showWarn &&
+                                              plan.hasNegativeReaction)
+                                          ? GrimoireColors.danger
+                                          : GrimoireColors.ember,
+                                      foregroundColor: GrimoireColors.ink,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 4,
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    child: Text(
+                                      plan.willShatterBottle
+                                          ? 'SON AT'
+                                          : 'FIRLAT',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Center(
+                                child: Text(
+                                  _swapMode
+                                      ? 'Komşuluk bonusu için yer değiştirecek 2 şişeye dokun.'
+                                      : 'Sıralı kombo kur (3 Hak): Şişeye dokun → önizle → tekrar dokun veya FIRLAT.',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: GrimoireColors.parchmentMuted,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
                   ),
 
-                  // 5. Bottom 4x4 Interactive Leather Satchel
+                  // 5. Bottom 4x4 Interactive Leather Satchel (with 3/3 Charge Pips)
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+                      padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
                       child: Center(
                         child: SatchelGridWidget(
                           items: _engine.battleItems,
@@ -660,8 +922,6 @@ class _CombatScreenState extends State<CombatScreen> {
                           swapSourceCoord: _swapSource,
                           previewPlan: plan,
                           highlightedStepCoord: _highlightedStepCoord,
-                          showRecipeHints:
-                              widget.runState.diffConfig.showRecipeHints,
                           onSlotTap: _handleSlotTap,
                         ),
                       ),
@@ -670,10 +930,8 @@ class _CombatScreenState extends State<CombatScreen> {
                 ],
               ),
 
-              // Post-Combat Reward Overlay
               if (_showingRewards) _buildRewardModal(),
 
-              // Full Run Victory / Defeat Overlay
               if (_engine.status == CombatStatus.victory &&
                   widget.runState.isRunComplete)
                 _buildOutcomeModal(victory: true),
@@ -686,24 +944,56 @@ class _CombatScreenState extends State<CombatScreen> {
     );
   }
 
-  String _summarizePlan(ChainPlan plan) {
+  String _summarizeCast(CastPlan plan, {required bool showWarn}) {
+    if (showWarn && plan.warningTr != null) {
+      final shatter = plan.willShatterBottle ? ' • KIRILIR!' : '';
+      return '${plan.warningTr}$shatter';
+    }
+
+    // On hard difficulties (showWarn == false), mask negative reaction penalties in preview!
+    if (!showWarn && plan.hasNegativeReaction) {
+      final spec = ItemCatalog.byId(plan.itemSpecId!);
+      final shatter = plan.willShatterBottle
+          ? ' • SON ŞARJ!'
+          : ' (${plan.chargesBefore}→${plan.chargesAfter})';
+      return '${plan.labelTr}: ${spec.summaryTr}$shatter';
+    }
+
     final parts = <String>[];
+    if (plan.affinity == ElementalAffinity.weakness) parts.add('ZAAF×1.6');
+    if (plan.affinity == ElementalAffinity.resistance) parts.add('DİR×0.5');
     if (plan.totalDamage > 0) parts.add('${plan.totalDamage} Hsr');
-    if (plan.totalPiercingDamage > 0) parts.add('${plan.totalPiercingDamage} Delici');
+    if (plan.totalPiercingDamage > 0) {
+      parts.add('${plan.totalPiercingDamage} Delici');
+    }
     if (plan.totalShield > 0) parts.add('+${plan.totalShield} Klk');
     if (plan.totalHeal > 0) parts.add('+${plan.totalHeal} Can');
-    if (plan.totalBurn > 0) parts.add('+${plan.totalBurn} Yanık');
-    if (plan.totalPoison > 0) parts.add('+${plan.totalPoison} Zehir');
-    if (plan.aetherRefund > 0) parts.add('+${plan.aetherRefund} Eter');
+    if (plan.burnDelta > 0) parts.add('+${plan.burnDelta}🔥');
+    if (plan.poisonDelta > 0) parts.add('+${plan.poisonDelta}☠');
+    if (plan.soakedTurnsToSet > 0 && !plan.clearsSoaked) parts.add('💧Islak');
+    if (plan.oiledTurnsToSet > 0 && !plan.clearsOil) parts.add('🛢Yağ');
+    if (plan.appliesFreeze) parts.add('🧊DONMA');
+    if (plan.appliesShock) parts.add('⚡ŞOK');
+    if (plan.appliesBlight) parts.add('☣VEBA');
+    if (plan.aetherRefund > 0) parts.add('+1 HAK');
+    if (plan.reflectedDamageToPlayer > 0) {
+      parts.add('(-${plan.reflectedDamageToPlayer} Yansıma)');
+    }
+
     final rxNames = plan.triggeredReactions
-        .where((r) => r != ReactionType.resonance)
         .map((r) => ReactionCatalog.byType(r).nameTr)
         .toList();
-    final rxLabel = rxNames.isNotEmpty ? ' • ${rxNames.join(', ')}' : '';
-    return '${parts.join(' ')}$rxLabel';
+    final rxLabel = rxNames.isNotEmpty ? ' • ${rxNames.join(' + ')}' : '';
+    final chargeLabel = plan.willShatterBottle
+        ? ' • KIRILIR!'
+        : ' (${plan.chargesBefore}→${plan.chargesAfter})';
+    return '${parts.join(' ')}$rxLabel$chargeLabel';
   }
 
   Widget _buildRewardModal() {
+    final synthBonus = _engine.masterSynthesisGoldEarned;
+    final chargesLeft = widget.runState.totalRemainingCharges;
+
     return Container(
       color: const Color(0xCC070608),
       alignment: Alignment.center,
@@ -725,6 +1015,16 @@ class _CombatScreenState extends State<CombatScreen> {
                   fontSize: 18,
                   fontWeight: FontWeight.w900,
                   color: GrimoireColors.brassHi,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Altın: ${widget.runState.gold}g${synthBonus > 0 ? ' (Usta Sentez +${synthBonus}g!)' : ''} • Çanta Şarjı: $chargesLeft',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: GrimoireColors.parchmentMuted,
                 ),
               ),
               const SizedBox(height: 10),
@@ -768,9 +1068,9 @@ class _CombatScreenState extends State<CombatScreen> {
                 const SizedBox(height: 8),
               ],
               if (!_pickedItem) ...[
-                const Text(
-                  'Çantaya 1 Şişe Al:',
-                  style: TextStyle(
+                Text(
+                  '1 Taze Şişe Al (${ShopEngine.newBottleCharges(widget.runState)}/${ShopEngine.newBottleCharges(widget.runState)} Şarj):',
+                  style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                     color: GrimoireColors.parchmentMuted,
@@ -800,6 +1100,7 @@ class _CombatScreenState extends State<CombatScreen> {
                             child: SpriteSheetFrame(
                               flameImageName: spec.flameImageName,
                               fallbackColor: spec.element.color,
+                              animate: false,
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -808,7 +1109,7 @@ class _CombatScreenState extends State<CombatScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  spec.name,
+                                  '${spec.element.iconGlyph} ${spec.name}',
                                   style: const TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w900,
@@ -830,28 +1131,19 @@ class _CombatScreenState extends State<CombatScreen> {
                     ),
                   ),
                 ],
-                TextButton(
-                  onPressed: () {
-                    widget.runState.gold += 15;
-                    setState(() => _pickedItem = true);
-                  },
-                  child: const Text('Atla (+15 Altın)'),
-                ),
               ],
               const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.of(context)
-                        .pop(CombatExitReason.victoryNextShop);
-                  },
-                  icon: const Icon(Icons.storefront_rounded),
-                  label: const Text('Fener Tüccarına Geç'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF7D2D16),
-                    foregroundColor: GrimoireColors.brassHi,
-                  ),
+              ElevatedButton.icon(
+                key: const Key('btn_go_shop'),
+                onPressed: (_pickedItem && _pickedRelic)
+                    ? () => Navigator.of(context)
+                        .pop(CombatExitReason.victoryNextShop)
+                    : null,
+                icon: const Icon(Icons.storefront_rounded),
+                label: const Text('Fener Tüccarına Git'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF7D2D16),
+                  foregroundColor: GrimoireColors.brassHi,
                 ),
               ),
             ],
@@ -862,46 +1154,42 @@ class _CombatScreenState extends State<CombatScreen> {
   }
 
   Widget _buildOutcomeModal({required bool victory}) {
-    final diff = widget.runState.diffConfig;
     return Container(
-      color: const Color(0xDD070608),
+      color: const Color(0xD8070608),
       alignment: Alignment.center,
       padding: const EdgeInsets.all(22),
       child: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: GrimoireColors.slate,
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: victory ? GrimoireColors.brassHi : GrimoireColors.danger,
-            width: 2.5,
+            width: 2.4,
           ),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              victory
-                  ? Icons.workspace_premium_rounded
-                  : Icons.heart_broken_rounded,
-              size: 48,
+              victory ? Icons.workspace_premium_rounded : Icons.dangerous_rounded,
+              size: 52,
               color: victory ? GrimoireColors.brassHi : GrimoireColors.danger,
             ),
             const SizedBox(height: 10),
             Text(
-              victory ? 'SEFER TAMAMLANDI!' : 'İMBİK PARÇALANDI',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 20,
+              victory ? 'BÜYÜK ZAFER!' : 'İMBİK SÖNDÜ',
+              style: TextStyle(
+                fontSize: 22,
                 fontWeight: FontWeight.w900,
-                color: GrimoireColors.brassHi,
+                color: victory ? GrimoireColors.brassHi : GrimoireColors.danger,
               ),
             ),
             const SizedBox(height: 6),
             Text(
               victory
-                  ? '${diff.sealLabelTr} kazanıldı!\nToplam Skor: ${widget.runState.score}'
-                  : 'Zorluk: ${diff.nameTr} • Skor: ${widget.runState.score}',
+                  ? '${widget.runState.diffConfig.nameTr} mührünü kazandın! Skor: ${widget.runState.score}'
+                  : 'Karanlık mahzende yenik düştün. Skor: ${widget.runState.score}',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 13.5,
@@ -909,21 +1197,47 @@ class _CombatScreenState extends State<CombatScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.of(context).pop(
-                    victory
-                        ? CombatExitReason.runVictory
-                        : CombatExitReason.defeat,
-                  );
-                },
-                icon: const Icon(Icons.home_rounded),
-                label: const Text('Ana Menüye Dön'),
+            ElevatedButton(
+              onPressed: () => Navigator.of(context).pop(
+                victory ? CombatExitReason.runVictory : CombatExitReason.defeat,
               ),
+              child: const Text('Ana Menüye Dön'),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _IntelBadge extends StatelessWidget {
+  const _IntelBadge({
+    required this.label,
+    required this.bg,
+    required this.border,
+    required this.fg,
+  });
+
+  final String label;
+  final Color bg;
+  final Color border;
+  final Color fg;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: border, width: 0.9),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 9.2,
+          fontWeight: FontWeight.w900,
+          color: fg,
         ),
       ),
     );
@@ -950,52 +1264,47 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      height: 40,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
       color: GrimoireColors.ink,
       child: Row(
         children: [
-          InkWell(
-            onTap: onExit,
-            child: const Icon(
-              Icons.arrow_back_rounded,
-              color: GrimoireColors.brass,
-              size: 20,
-            ),
+          IconButton(
+            onPressed: onExit,
+            icon: const Icon(Icons.arrow_back_rounded, size: 19),
+            color: GrimoireColors.parchmentMuted,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
           ),
-          const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Bölüm ${enemySpec.act} • Tur $turnNumber • ${enemySpec.titleTr}',
+              '${enemySpec.titleTr} • Tur $turnNumber',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-                color: GrimoireColors.parchment,
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+                color: GrimoireColors.brassHi,
               ),
             ),
           ),
           IconButton(
             onPressed: onOpenGrimoire,
-            icon: const Icon(
-              Icons.menu_book_rounded,
-              size: 18,
-              color: GrimoireColors.brassHi,
-            ),
-            visualDensity: VisualDensity.compact,
+            tooltip: 'Kara Simya Kitabı',
+            icon: const Icon(Icons.menu_book_rounded, size: 19),
+            color: GrimoireColors.brass,
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
           ),
           IconButton(
             onPressed: onToggleMute,
             icon: Icon(
               muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-              size: 18,
-              color: GrimoireColors.brassHi,
+              size: 19,
             ),
-            visualDensity: VisualDensity.compact,
+            color: GrimoireColors.parchmentMuted,
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
           ),
         ],
       ),
@@ -1010,7 +1319,7 @@ class _FighterHud extends StatelessWidget {
     required this.maxHp,
     required this.shield,
     required this.color,
-    required this.statuses,
+    this.statuses = const [],
     this.alignEnd = false,
   });
 
@@ -1024,9 +1333,9 @@ class _FighterHud extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ratio = (hp / maxHp).clamp(0.0, 1.0);
+    final pct = maxHp > 0 ? (hp / maxHp).clamp(0.0, 1.0) : 0.0;
     return SizedBox(
-      width: 112,
+      width: 120,
       child: Column(
         crossAxisAlignment:
             alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
@@ -1036,7 +1345,7 @@ class _FighterHud extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 10.5,
+              fontSize: 10.8,
               fontWeight: FontWeight.w900,
               color: GrimoireColors.parchment,
               shadows: [Shadow(color: Colors.black, blurRadius: 4)],
@@ -1044,24 +1353,24 @@ class _FighterHud extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Container(
-            height: 11,
+            height: 13,
             decoration: BoxDecoration(
               color: const Color(0xCC0D0C0F),
-              borderRadius: BorderRadius.circular(5),
+              borderRadius: BorderRadius.circular(6),
               border: Border.all(color: GrimoireColors.brassDark, width: 1),
             ),
             clipBehavior: Clip.antiAlias,
             child: Stack(
               children: [
                 FractionallySizedBox(
-                  widthFactor: ratio,
+                  widthFactor: pct,
                   child: Container(color: color),
                 ),
                 Center(
                   child: Text(
-                    '$hp/$maxHp${shield > 0 ? ' (+$shield)' : ''}',
+                    '$hp/$maxHp${shield > 0 ? ' 🛡$shield' : ''}',
                     style: const TextStyle(
-                      fontSize: 8.5,
+                      fontSize: 8.8,
                       fontWeight: FontWeight.w900,
                       color: Colors.white,
                     ),
@@ -1070,18 +1379,39 @@ class _FighterHud extends StatelessWidget {
               ],
             ),
           ),
-          if (statuses.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                statuses.join(' '),
-                style: const TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w800,
-                  color: GrimoireColors.brassHi,
-                ),
-              ),
+          if (statuses.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Wrap(
+              spacing: 3,
+              runSpacing: 2,
+              alignment: alignEnd ? WrapAlignment.end : WrapAlignment.start,
+              children: [
+                for (final s in statuses)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xDD0D0C0F),
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(
+                        color: GrimoireColors.brassDark,
+                        width: 0.7,
+                      ),
+                    ),
+                    child: Text(
+                      s,
+                      style: const TextStyle(
+                        fontSize: 8.6,
+                        fontWeight: FontWeight.w900,
+                        color: GrimoireColors.parchment,
+                      ),
+                    ),
+                  ),
+              ],
             ),
+          ],
         ],
       ),
     );
@@ -1089,45 +1419,61 @@ class _FighterHud extends StatelessWidget {
 }
 
 class _IntentPill extends StatelessWidget {
-  const _IntentPill({required this.intent});
+  const _IntentPill({
+    required this.intent,
+    required this.isFrozen,
+    required this.isShocked,
+  });
+
   final EnemyIntent intent;
+  final bool isFrozen;
+  final bool isShocked;
 
   @override
   Widget build(BuildContext context) {
     final parts = <String>[];
-    if (intent.damage > 0) {
-      parts.add(
-        intent.hits > 1 ? '⚔${intent.damage}×${intent.hits}' : '⚔${intent.damage}',
-      );
+    if (isFrozen) {
+      parts.add('🧊DON');
+    } else {
+      if (intent.damage > 0) {
+        parts.add(
+          intent.hits > 1
+              ? '⚔${intent.damage}×${intent.hits}'
+              : '⚔${intent.damage}',
+        );
+      }
+      if (intent.shield > 0 && !isShocked) parts.add('🛡${intent.shield}');
+      if (intent.poison > 0) parts.add('☠${intent.poison}');
     }
-    if (intent.shield > 0) parts.add('🛡${intent.shield}');
-    if (intent.poison > 0) parts.add('☠${intent.poison}');
-
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
-        color: const Color(0xDD1A1210),
+        color: isFrozen ? const Color(0xE0132C3B) : const Color(0xDD1C1317),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: GrimoireColors.danger, width: 1.4),
+        border: Border.all(
+          color: isFrozen ? const Color(0xFF9BE7FF) : GrimoireColors.danger,
+          width: 1.2,
+        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             parts.join(' '),
-            style: const TextStyle(
-              fontSize: 11.5,
+            style: TextStyle(
+              fontSize: 10.8,
               fontWeight: FontWeight.w900,
-              color: GrimoireColors.parchment,
+              color: isFrozen
+                  ? const Color(0xFF9BE7FF)
+                  : const Color(0xFFFF8A94),
             ),
           ),
           Text(
-            intent.labelTr,
-            maxLines: 1,
+            isFrozen ? 'DONMUŞ' : intent.labelTr,
             style: const TextStyle(
-              fontSize: 8.5,
+              fontSize: 8.3,
               fontWeight: FontWeight.w700,
-              color: GrimoireColors.brassHi,
+              color: GrimoireColors.parchmentMuted,
             ),
           ),
         ],

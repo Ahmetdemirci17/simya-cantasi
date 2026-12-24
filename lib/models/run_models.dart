@@ -57,6 +57,8 @@ class AltarChoice {
     this.grantRandomRelic = false,
     this.upgradeRandomItem = false,
     this.grantRandomItem = false,
+    this.grantDoubleFlask = false,
+    this.refillAllChargesByOne = false,
     this.purifyOneCurse = false,
   });
 
@@ -68,6 +70,8 @@ class AltarChoice {
   final bool grantRandomRelic;
   final bool upgradeRandomItem;
   final bool grantRandomItem;
+  final bool grantDoubleFlask;
+  final bool refillAllChargesByOne;
   final bool purifyOneCurse;
 }
 
@@ -96,9 +100,9 @@ class AltarEventCatalog {
           'Çatlak mermer çeşmeden sıcak, bakır kokulu bir sıvı damlıyor. Dibi antik yadigârlarla dolu.',
       choices: [
         AltarChoice(
-          labelTr: 'Bir Yudum İç',
-          descTr: '+20 Can iyileşir.',
-          hpDelta: 20,
+          labelTr: 'Şişeleri Tazele',
+          descTr: 'Çantandaki tüm şişeler +1 Şarj kazanır (maks. sınırına kadar).',
+          refillAllChargesByOne: true,
         ),
         AltarChoice(
           labelTr: 'Kana Karşılık Yadigâr',
@@ -107,9 +111,9 @@ class AltarEventCatalog {
           grantRandomRelic: true,
         ),
         AltarChoice(
-          labelTr: 'DipTortusunu Topla',
-          descTr: '+45 Altın kazan.',
-          goldDelta: 45,
+          labelTr: 'Bir Yudum İç',
+          descTr: '+22 Can iyileşir.',
+          hpDelta: 22,
         ),
       ],
     ),
@@ -120,20 +124,20 @@ class AltarEventCatalog {
           'Terk edilmiş bir simya ocağı hâlâ köz halinde yanıyor. Üstünde paslı bir damıtma borusu sallanıyor.',
       choices: [
         AltarChoice(
-          labelTr: 'Şişeyi Damıt',
-          descTr: 'Rastgele 1 eşya Seviye atlar (I→II / II→III).',
+          labelTr: 'Şişeyi Damıt & Doldur',
+          descTr: 'Rastgele 1 şişe Seviye atlar (I→II / II→III) ve 3/3 dolar.',
           upgradeRandomItem: true,
         ),
         AltarChoice(
           labelTr: 'Közde Dinlen',
-          descTr: '+15 Can ve +5 Maks. Can.',
-          hpDelta: 15,
-          maxHpDelta: 5,
+          descTr: '+16 Can ve +6 Maks. Can.',
+          hpDelta: 16,
+          maxHpDelta: 6,
         ),
         AltarChoice(
-          labelTr: 'Külü Satılık Ayır',
-          descTr: 'Rastgele yeni bir şişe al.',
-          grantRandomItem: true,
+          labelTr: 'Raftan Çift Şişe Al',
+          descTr: 'Rastgele 2 taze (3/3) şişe kazan.',
+          grantDoubleFlask: true,
         ),
       ],
     ),
@@ -145,21 +149,21 @@ class AltarEventCatalog {
       choices: [
         AltarChoice(
           labelTr: 'Kan Yemini',
-          descTr: '-8 Maks. Can • 1 Yadigâr + 35 Altın.',
+          descTr: '-8 Maks. Can • 1 Yadigâr + 45 Altın.',
           maxHpDelta: -8,
           grantRandomRelic: true,
-          goldDelta: 35,
+          goldDelta: 45,
         ),
         AltarChoice(
           labelTr: 'Lanet Arındırma',
-          descTr: 'Varsa 1 Lanetli Karoyu temizle & +12 Can.',
+          descTr: 'Varsa 1 Lanetli Karoyu temizle & tüm şişelere +1 Şarj.',
           purifyOneCurse: true,
-          hpDelta: 12,
+          refillAllChargesByOne: true,
         ),
         AltarChoice(
           labelTr: 'Güvenli Dua',
-          descTr: '+18 Can iyileşir.',
-          hpDelta: 18,
+          descTr: '+20 Can iyileşir.',
+          hpDelta: 20,
         ),
       ],
     ),
@@ -167,23 +171,23 @@ class AltarEventCatalog {
       id: 'sunken_archive',
       titleTr: 'Batık Simya Arşivi',
       storyTr:
-          'Kırık cam raflar arasında henüz bozulmamış bir şişe ve mühürlü bir kese parlıyor.',
+          'Kırık cam raflar arasında henüz bozulmamış şişeler ve mühürlü bir kese parlıyor.',
       choices: [
         AltarChoice(
-          labelTr: 'Gizli Rafı Aç',
-          descTr: 'Rastgele 1 şişe + 25 Altın.',
-          grantRandomItem: true,
-          goldDelta: 25,
+          labelTr: 'Gizli Rafı Yağmala',
+          descTr: 'Rastgele 2 taze şişe + 20 Altın.',
+          grantDoubleFlask: true,
+          goldDelta: 20,
         ),
         AltarChoice(
-          labelTr: 'Kendi Şişeni Güçlendir',
-          descTr: 'Rastgele 1 eşya Seviye atlar.',
+          labelTr: 'Kendi Şişeni Damıt',
+          descTr: 'Rastgele 1 şişe Seviye atlar & tam dolar.',
           upgradeRandomItem: true,
         ),
         AltarChoice(
           labelTr: 'Keseyi Al ve Kaç',
-          descTr: '+55 Altın.',
-          goldDelta: 55,
+          descTr: '+65 Altın.',
+          goldDelta: 65,
         ),
       ],
     ),
@@ -195,10 +199,10 @@ class AltarEventCatalog {
       choices: [
         AltarChoice(
           labelTr: 'Yansımaya Dokun',
-          descTr: '-12 Can • 1 eşya seviye atlar & +30 Altın.',
+          descTr: '-12 Can • 1 şişe seviye atlar & +40 Altın.',
           hpDelta: -12,
           upgradeRandomItem: true,
-          goldDelta: 30,
+          goldDelta: 40,
         ),
         AltarChoice(
           labelTr: 'Aynayı Kır',
@@ -208,9 +212,10 @@ class AltarEventCatalog {
           hpDelta: 10,
         ),
         AltarChoice(
-          labelTr: 'Uzaklaş',
-          descTr: '+16 Can iyileşir.',
-          hpDelta: 16,
+          labelTr: 'Şişeleri Doldur',
+          descTr: 'Tüm şişeler +1 Şarj & +12 Can.',
+          refillAllChargesByOne: true,
+          hpDelta: 12,
         ),
       ],
     ),
@@ -218,23 +223,23 @@ class AltarEventCatalog {
       id: 'plague_lantern',
       titleTr: 'Veba Feneri Tüccarı',
       storyTr:
-          'Sislerin arasından yüzü görünmeyen yaşlı bir gölge elindeki parlak şişeyi uzatıyor.',
+          'Sislerin arasından yüzü görünmeyen yaşlı bir gölge elindeki parlak şişeleri uzatıyor.',
       choices: [
         AltarChoice(
           labelTr: 'Yadigâr Takası',
-          descTr: '-30 Altın • Rastgele 1 Yadigâr (yeterli altın yoksa +25 Altın).',
+          descTr: '-30 Altın • Rastgele 1 Yadigâr (yeterli altın yoksa +30 Altın).',
           goldDelta: -30,
           grantRandomRelic: true,
         ),
         AltarChoice(
           labelTr: 'Şifa Dumanı',
-          descTr: '+24 Can iyileşir.',
-          hpDelta: 24,
+          descTr: '+26 Can iyileşir.',
+          hpDelta: 26,
         ),
         AltarChoice(
-          labelTr: 'Yeni Şişe İste',
-          descTr: 'Rastgele 1 eşya kazan.',
-          grantRandomItem: true,
+          labelTr: 'Taze Stok İste',
+          descTr: 'Rastgele 2 taze (3/3) şişe kazan.',
+          grantDoubleFlask: true,
         ),
       ],
     ),
@@ -258,8 +263,7 @@ class RunState {
     required this.nodes,
     required this.currentNodeIndex,
     required this.score,
-    this.nextUid = 10,
-    this.rerollCount = 0,
+    this.nextUid = 20,
     this.discoveredReactions = const {},
   });
 
@@ -267,12 +271,16 @@ class RunState {
     final rng = random ?? Random();
     final cfg = DifficultyCatalog.byTier(tier);
 
-    // Starter 2x2 synergized center cluster so glowing reactions appear on Turn 1!
+    // Starter 6 core-element flasks (3/3 charges each = 18 total charges)
+    // Gives immediate access to Water->Volt, Water->Frost, Oil->Fire, Oil->Venom,
+    // and also lets careless Fire->Water Extinguish happen if tapped blindly!
     final starterItems = <SatchelItem>[
-      const SatchelItem(uid: 'i1', specId: 'ember_flask', col: 1, row: 1),
-      const SatchelItem(uid: 'i2', specId: 'frost_vial', col: 2, row: 1),
-      const SatchelItem(uid: 'i3', specId: 'venom_extract', col: 1, row: 2),
-      const SatchelItem(uid: 'i4', specId: 'volt_coil', col: 2, row: 2),
+      const SatchelItem(uid: 'i1', specId: 'ember_flask', col: 0, row: 1, charges: 3, maxCharges: 3),
+      const SatchelItem(uid: 'i2', specId: 'cistern_water', col: 1, row: 1, charges: 3, maxCharges: 3),
+      const SatchelItem(uid: 'i3', specId: 'volt_coil', col: 2, row: 1, charges: 3, maxCharges: 3),
+      const SatchelItem(uid: 'i4', specId: 'frost_vial', col: 0, row: 2, charges: 3, maxCharges: 3),
+      const SatchelItem(uid: 'i5', specId: 'venom_extract', col: 1, row: 2, charges: 3, maxCharges: 3),
+      const SatchelItem(uid: 'i6', specId: 'pitch_oil', col: 2, row: 2, charges: 3, maxCharges: 3),
     ];
 
     final cursed = <SatchelCoord>{};
@@ -326,14 +334,14 @@ class RunState {
       difficulty: tier,
       hp: cfg.startingHp,
       maxHp: cfg.startingHp,
-      gold: (45 * cfg.goldMultiplier).round(),
+      gold: cfg.startingGold,
       satchelItems: starterItems,
       cursedTiles: cursed,
       relicIds: [],
       nodes: nodes,
       currentNodeIndex: 0,
       score: 0,
-      nextUid: 10,
+      nextUid: 20,
       discoveredReactions: {},
     );
   }
@@ -349,7 +357,6 @@ class RunState {
   int currentNodeIndex;
   int score;
   int nextUid;
-  int rerollCount;
   Set<ReactionType> discoveredReactions;
 
   DifficultyConfig get diffConfig => DifficultyCatalog.byTier(difficulty);
@@ -357,6 +364,19 @@ class RunState {
   bool get isRunComplete => currentNodeIndex >= nodes.length;
   RunNode? get currentNode =>
       isRunComplete ? null : nodes[currentNodeIndex];
+
+  /// Looks ahead on the map for the next upcoming combat/elite/boss enemy
+  /// so the Shop screen can scout its weaknesses & immunities!
+  EnemySpec? get upcomingEnemySpec {
+    for (var i = currentNodeIndex; i < nodes.length; i++) {
+      final enemyId = nodes[i].enemyId;
+      if (enemyId != null) return EnemyCatalog.byId(enemyId);
+    }
+    return null;
+  }
+
+  int get totalRemainingCharges =>
+      satchelItems.fold(0, (sum, i) => sum + i.charges);
 
   bool hasRelic(String id) => relicIds.contains(id);
 

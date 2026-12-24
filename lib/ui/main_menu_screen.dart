@@ -2,6 +2,7 @@ import 'package:flame/flame.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../audio/sound_manager.dart';
+import '../models/alchemy_models.dart';
 import '../models/difficulty_config.dart';
 import '../models/run_models.dart';
 import '../storage/progress_repository.dart';
@@ -68,12 +69,16 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     const images = [
       'item_ember_flask.png',
       'item_sulfur_jar.png',
+      'item_cistern_water.png',
+      'item_tide_flask.png',
       'item_frost_vial.png',
       'item_glacier_chalice.png',
       'item_venom_extract.png',
       'item_dark_mushroom.png',
       'item_volt_coil.png',
       'item_storm_jar.png',
+      'item_pitch_oil.png',
+      'item_tar_venom.png',
       'item_blood_nectar.png',
       'item_leech_jar.png',
       'item_void_ash.png',
@@ -81,14 +86,17 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
       'char_alchemist.png',
       'char_ash_acolyte.png',
       'char_rust_warden.png',
+      'char_mercury_leech.png',
       'char_iron_maiden.png',
       'char_boss_malakor.png',
       'char_leech_harvester.png',
       'char_slag_golem.png',
+      'char_mire_shaman.png',
       'char_shadow_ravens.png',
       'char_boss_vespera.png',
       'char_frost_inquisitor.png',
       'char_volt_automaton.png',
+      'char_mirror_fiend.png',
       'char_dark_alchemist.png',
       'char_boss_eclipse.png',
       'dungeon_bg.png',
@@ -378,7 +386,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                     onPressed: _openGrimoire,
                     icon: const Icon(Icons.menu_book_rounded, size: 19),
                     label: Text(
-                      'Kara Simya Kitabı (${_progress.discoveredReactionIds.length}/7 Tarif)',
+                      'Kara Simya Kitabı (${_progress.discoveredReactionIds.length}/${ReactionCatalog.all.length} Tepkime)',
                     ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: GrimoireColors.parchment,

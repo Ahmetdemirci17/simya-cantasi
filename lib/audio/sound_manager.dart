@@ -13,7 +13,10 @@ enum DarkSfx {
   magnum('assets/audio/sfx_magnum.wav', 0.85),
   enemyHit('assets/audio/sfx_enemy_hit.wav', 0.72),
   win('assets/audio/sfx_win.wav', 0.82),
-  lose('assets/audio/sfx_lose.wav', 0.82);
+  lose('assets/audio/sfx_lose.wav', 0.82),
+  splash('assets/audio/sfx_splash.wav', 0.72),
+  extinguish('assets/audio/sfx_extinguish.wav', 0.76),
+  shatter('assets/audio/sfx_shatter.wav', 0.78);
 
   const DarkSfx(this.bundlePath, this.volume);
   final String bundlePath;
@@ -22,7 +25,7 @@ enum DarkSfx {
   String get assetSourcePath => bundlePath.replaceFirst('assets/', '');
 }
 
-/// Pooled sound player that preloads all 12 WAV effects into RAM as BytesSource
+/// Pooled sound player that preloads all 15 WAV effects into RAM as BytesSource
 /// so Android, iOS, and Web play instantaneously with zero network failures.
 class SoundManager {
   SoundManager({
@@ -84,6 +87,9 @@ class SoundManager {
       'lightning' => DarkSfx.lightning,
       'frost' => DarkSfx.frost,
       'void' => DarkSfx.voidFx,
+      'splash' => DarkSfx.splash,
+      'extinguish' => DarkSfx.extinguish,
+      'shatter' => DarkSfx.shatter,
       _ => DarkSfx.brewChain,
     };
     await play(sfx);
