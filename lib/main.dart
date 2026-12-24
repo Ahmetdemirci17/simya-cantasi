@@ -15,7 +15,11 @@ Future<void> main() async {
 
   final repository = await ProgressRepository.create();
   final progress = repository.load();
-  final soundManager = SoundManager(muted: progress.muted);
+  final soundManager = SoundManager(
+    muted: progress.muted,
+    musicMuted: progress.musicMuted,
+    hapticsEnabled: progress.hapticsEnabled,
+  );
 
   runApp(
     SimyaCantasiApp(

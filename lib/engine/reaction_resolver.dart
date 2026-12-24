@@ -3,6 +3,8 @@ import 'dart:ui';
 
 import '../models/alchemy_models.dart';
 import '../models/enemy_models.dart';
+import '../models/hero_class.dart';
+import '../models/run_models.dart';
 
 enum ElementalAffinity {
   neutral,
@@ -74,6 +76,7 @@ class CastPlan {
     required this.labelTr,
     this.isMagnumOpus = false,
     this.isEmergencySpark = false,
+    this.isAoECast = false,
     this.chargesBefore = 0,
     this.chargesAfter = 0,
     this.willShatterBottle = false,
@@ -111,6 +114,16 @@ class CastPlan {
     this.evadedBySwarm = false,
     this.breaksAshSeal = false,
     this.triggersMasterSynthesis = false,
+    // Multi-enemy AoE & Chain propagation parameters
+    this.chainShockToOthers = false,
+    this.splashDamageRatio = 0.0,
+    this.splashBurn = 0,
+    this.splashPoison = 0,
+    this.splashBlight = false,
+    this.splashShock = false,
+    this.splashSoakedTurns = 0,
+    this.splashOiledTurns = 0,
+    this.splashChill = 0,
     this.warningTr,
     this.headlineTr = '',
   });
@@ -122,6 +135,7 @@ class CastPlan {
   final String labelTr;
   final bool isMagnumOpus;
   final bool isEmergencySpark;
+  final bool isAoECast;
 
   final int chargesBefore;
   final int chargesAfter;
@@ -165,6 +179,16 @@ class CastPlan {
   final bool breaksAshSeal;
   final bool triggersMasterSynthesis;
 
+  final bool chainShockToOthers;
+  final double splashDamageRatio;
+  final int splashBurn;
+  final int splashPoison;
+  final bool splashBlight;
+  final bool splashShock;
+  final int splashSoakedTurns;
+  final int splashOiledTurns;
+  final int splashChill;
+
   final String? warningTr;
   final String headlineTr;
 
@@ -173,11 +197,18 @@ class CastPlan {
 
   bool get hasNegativeReaction =>
       triggeredReactions.any((r) => ReactionCatalog.byType(r).isNegative);
+
+  bool get hitsMultipleEnemies =>
+      isAoECast ||
+      isMagnumOpus ||
+      chainShockToOthers ||
+      splashDamageRatio > 0 ||
+      splashPoison > 0 ||
+      splashBlight;
 }
 
-/// Pure deterministic single-flask sequential alchemy resolver.
-/// Both the live UI preview bar and combat execution share this exact CastPlan,
-/// guaranteeing 100% WYSIWYG accuracy.
+/// Pure deterministic single-flask sequential alchemy resolver with multi-enemy
+/// chain/AoE propagation, hero class passives, and Daily Mutator scaling.
 class ReactionResolver {
   ReactionResolver._();
 
@@ -189,6 +220,8 @@ class ReactionResolver {
     required List<String> relicIds,
     required bool plasmaRefundAvailable,
     required int positiveReactionsThisTurn,
+    HeroClassId heroClass = HeroClassId.plagueAlchemist,
+    DailyMutator dailyMutator = DailyMutator.none,
   }) {
     final byCoord = <SatchelCoord, SatchelItem>{
       for (final item in items) item.coord: item,
@@ -204,6 +237,7 @@ class ReactionResolver {
     final spec = item.spec;
     final elem = spec.element;
     final affinity = enemy.affinityFor(elem);
+    final heroSpec = HeroClassCatalog.byId(heroClass);
 
     final hasCinder = relicIds.contains('crimson_cinder');
     final hasSilverAlembic = relicIds.contains('silver_alembic');
@@ -232,17 +266,18 @@ class ReactionResolver {
       }
     }
 
+    final thinGlassDmgMult = dailyMutator == DailyMutator.thinGlass ? 1.30 : 1.0;
     final passiveMult = 1.0 + sameElemNeighbors * 0.15;
-    final itemMult = item.tierMultiplier * passiveMult;
-    final reactionAmp = catalystAmp ? 1.35 : 1.0;
+    final itemMult = item.tierMultiplier * passiveMult * thinGlassDmgMult;
+    final reactionAmp = (catalystAmp ? 1.35 : 1.0) * thinGlassDmgMult;
 
-    // 2. Base item outputs (before elemental affinity & reactions)
+    // 2. Base item outputs
     var baseDmg = (spec.damage * itemMult).round();
     var basePierce = (spec.piercingDamage * itemMult).round();
-    var shield = (spec.shield * itemMult).round();
-    var heal = (spec.heal * itemMult).round();
-    var burn = (spec.burn * itemMult).round();
-    var poison = (spec.poison * itemMult).round();
+    var shield = (spec.shield * item.tierMultiplier * passiveMult).round();
+    var heal = (spec.heal * item.tierMultiplier * passiveMult).round();
+    var burn = (spec.burn * item.tierMultiplier * passiveMult).round();
+    var poison = (spec.poison * item.tierMultiplier * passiveMult).round();
     var chill = spec.chill;
     var curse = spec.curse;
     var soakedSet = spec.soakedTurns;
@@ -254,15 +289,15 @@ class ReactionResolver {
       baseDmg += (spec.bonusIfSoakedOrShielded * itemMult).round();
     }
     if (spec.bonusPoisonPerNeighbor > 0 && venomOilNeighbors > 0) {
-      poison += (venomOilNeighbors * spec.bonusPoisonPerNeighbor * itemMult)
+      poison += (venomOilNeighbors * spec.bonusPoisonPerNeighbor * item.tierMultiplier)
           .round();
     }
     if (spec.leechIfPoisonedHeal > 0 && enemy.poison > 0) {
-      heal += (spec.leechIfPoisonedHeal * itemMult).round();
-      shield += (spec.leechIfPoisonedShield * itemMult).round();
+      heal += (spec.leechIfPoisonedHeal * item.tierMultiplier).round();
+      shield += (spec.leechIfPoisonedShield * item.tierMultiplier).round();
     }
 
-    // 3. Check Negative Anti-Synergies FIRST (careless ordering punishment!)
+    // 3. Check Negative Anti-Synergies FIRST
     final triggered = <ReactionType>[];
     var clearsBurn = false;
     var clearsOil = false;
@@ -273,8 +308,8 @@ class ReactionResolver {
     var shredsAllShield = false;
     var halvesEnemyShield = false;
     var appliesFreeze = false;
-    var appliesShock = false;
-    var appliesBlight = false;
+    var appliesShock = spec.appliesShock;
+    var appliesBlight = spec.appliesBlight;
     var aetherRefund = 0;
 
     var rxDmg = 0;
@@ -285,13 +320,23 @@ class ReactionResolver {
     var rxPoison = 0;
     var rxPressure = 0;
 
-    String? warningTr;
+    // Multi-enemy propagation defaults
+    var chainShock = false;
+    var splashRatio = spec.isAoE ? 1.0 : 0.0;
+    var splashBurn = spec.isAoE ? burn : 0;
+    var splashPoison = spec.isAoE ? poison : 0;
+    var splashBlight = spec.isAoE && spec.appliesBlight;
+    var splashShock = spec.isAoE && spec.appliesShock;
+    var splashSoaked = spec.isAoE ? spec.soakedTurns : 0;
+    var splashOiled = spec.isAoE ? spec.oiledTurns : 0;
+    var splashChill = spec.isAoE ? spec.chill : 0;
 
+    String? warningTr;
     var isNegative = false;
+
     if (elem == ElementType.water &&
         enemy.burn > 0 &&
         affinity != ElementalAffinity.immunity) {
-      // ANTI-SYNERGY 1: Fire (Burn) -> Water = EXTINGUISH!
       isNegative = true;
       triggered.add(ReactionType.extinguish);
       clearsBurn = true;
@@ -302,7 +347,6 @@ class ReactionResolver {
     } else if (elem == ElementType.water &&
         enemy.oiled > 0 &&
         affinity != ElementalAffinity.immunity) {
-      // ANTI-SYNERGY 2: Oil -> Water = WASH OFF!
       isNegative = true;
       triggered.add(ReactionType.washOff);
       clearsOil = true;
@@ -313,7 +357,6 @@ class ReactionResolver {
     } else if (elem == ElementType.volt &&
         enemy.oiled > 0 &&
         affinity != ElementalAffinity.immunity) {
-      // ANTI-SYNERGY 3: Oil -> Electric = INSULATION!
       isNegative = true;
       triggered.add(ReactionType.insulation);
       baseDmg = (baseDmg * 0.50).round();
@@ -322,7 +365,6 @@ class ReactionResolver {
     } else if (elem == ElementType.venom &&
         (enemy.chill > 0 || enemy.frozen) &&
         affinity != ElementalAffinity.immunity) {
-      // ANTI-SYNERGY 4: Frost -> Venom = FROZEN VENOM!
       isNegative = true;
       triggered.add(ReactionType.frozenVenom);
       poison = (poison * 0.50).floor();
@@ -331,17 +373,18 @@ class ReactionResolver {
       warningTr = '⚠ DONUK DAMAR! Zehir yükü yarıya düşer (-15 İmbik)';
     }
 
-    // 4. Positive Order-Dependent Reactions (when no negative reaction occurred)
+    // 4. Positive Order-Dependent Reactions
     if (!isNegative) {
       switch (elem) {
         case ElementType.volt:
           if (affinity != ElementalAffinity.immunity) {
             if (enemy.soaked > 0) {
               triggered.add(ReactionType.electroShock);
-              rxDmg += (15 * reactionAmp).round();
+              rxDmg += (15 * reactionAmp * heroSpec.voltReactionBonusMult).round();
               appliesShock = true;
               clearsSoaked = true;
-              rxPressure += 14;
+              chainShock = true;
+              rxPressure += 14 + (heroSpec.voltReactionBonusMult > 1.0 ? 10 : 0);
             } else if (enemy.burn > 0) {
               triggered.add(ReactionType.plasmaSpark);
               rxDmg += (10 * reactionAmp).round();
@@ -349,8 +392,8 @@ class ReactionResolver {
               rxPressure += 12;
             } else if (enemy.chill > 0 || enemy.frozen || enemy.shield > 0) {
               triggered.add(ReactionType.superconductArc);
-              rxPierce += (13 * reactionAmp).round();
-              rxPressure += 15;
+              rxPierce += (13 * reactionAmp * heroSpec.voltReactionBonusMult).round();
+              rxPressure += 15 + (heroSpec.voltReactionBonusMult > 1.0 ? 10 : 0);
             }
           }
         case ElementType.frost:
@@ -374,18 +417,21 @@ class ReactionResolver {
               rxDmg += (16 * reactionAmp).round();
               rxBurn += (6 * reactionAmp).round();
               clearsOil = true;
+              splashRatio = max(splashRatio, 0.60);
+              splashBurn = max(splashBurn, 3);
               rxPressure += 15;
             } else if (enemy.poison >= 3) {
               triggered.add(ReactionType.gasDetonation);
               rxDmg += ((enemy.poison * 2.5) * reactionAmp).round();
               rxBurn += 3;
               halvesPoison = true;
+              splashRatio = max(splashRatio, 0.50);
+              splashPoison = max(splashPoison, 2);
               rxPressure += 15;
             }
           }
         case ElementType.venom:
           if (enemy.oiled > 0) {
-            // Acid ALWAYS shreds shield even vs Venom-immune armor!
             triggered.add(ReactionType.corrosiveBile);
             shredsAllShield = true;
             clearsOil = true;
@@ -395,17 +441,17 @@ class ReactionResolver {
             }
             rxPressure += 14;
           } else if (enemy.soaked > 0) {
-            // Toxic Mire ALWAYS applies Blight (anti-heal) even vs Venom-immune!
             triggered.add(ReactionType.toxicMire);
             appliesBlight = true;
             clearsSoaked = true;
+            splashBlight = true;
+            splashPoison = max(splashPoison, 2);
             if (affinity != ElementalAffinity.immunity) {
               rxPoison += (4 * reactionAmp).round();
             }
             rxPressure += 13;
           }
         case ElementType.water:
-          // Special counterplay vs Boss Malakor's Flame Halo!
           if (enemy.spec.trait == EnemyTrait.flameHalo &&
               enemy.flameHaloActive) {
             clearsFlameHalo = true;
@@ -417,7 +463,6 @@ class ReactionResolver {
           break;
       }
 
-      // Bonus Reaction #9: Forbidden Resonance when enemy is Cursed!
       final hasPos = triggered.isNotEmpty;
       if (hasPos && enemy.curse > 0) {
         triggered.add(ReactionType.forbiddenResonance);
@@ -427,7 +472,6 @@ class ReactionResolver {
         rxPressure += 8;
       }
 
-      // Relic: Obsidian Mortar (+4 flat damage on positive reactions)
       if (hasPos && hasMortar) {
         if (rxPierce > 0) {
           rxPierce += 4;
@@ -437,7 +481,7 @@ class ReactionResolver {
       }
     }
 
-    // 5. Elemental Affinity & Enemy Immunity Special Reactions
+    // 5. Elemental Affinity & Enemy Immunity Responses
     var enemySelfHeal = 0;
     var enemyBonusShield = 0;
     var enemyOvercharge = 0;
@@ -490,7 +534,6 @@ class ReactionResolver {
     var evaded = false;
     var reflected = 0;
 
-    // Rust Warden: Iron Plating (-35% non-piercing damage while shielded)
     if (enemy.spec.trait == EnemyTrait.ironPlating &&
         enemy.shield > 0 &&
         !shredsAllShield &&
@@ -498,7 +541,6 @@ class ReactionResolver {
       totalDmg = (totalDmg * 0.65).round();
     }
 
-    // Shadow Ravens: Evasive Swarm (first non-reaction cast deals -50% dmg)
     if (enemy.spec.trait == EnemyTrait.evasiveSwarm &&
         !enemy.firstSingleHitEvadedThisTurn &&
         !hasPosReaction &&
@@ -508,7 +550,6 @@ class ReactionResolver {
       totalPierce = (totalPierce * 0.5).round();
     }
 
-    // Iron Maiden: Thorny Shell (3 reflect if shielded and non-piercing hit)
     if (enemy.spec.trait == EnemyTrait.thornyShell &&
         enemy.shield > 0 &&
         !shredsAllShield &&
@@ -517,7 +558,6 @@ class ReactionResolver {
       reflected += 3;
     }
 
-    // Frost Inquisitor: Frost Ward (+6 shield if hit by non-weakness without reaction)
     if (enemy.spec.trait == EnemyTrait.frostWard &&
         affinity != ElementalAffinity.weakness &&
         !hasPosReaction &&
@@ -525,14 +565,13 @@ class ReactionResolver {
       enemyBonusShield += 6;
     }
 
-    // Mirror Fiend: Mirror Ward (reflects 25% of direct non-weakness dmg)
     if (enemy.spec.trait == EnemyTrait.mirrorWard &&
         affinity != ElementalAffinity.weakness &&
         totalDmg > 0) {
       reflected += max(2, (totalDmg * 0.25).round());
     }
 
-    // 8. Relics & Master Synthesis Check
+    // 8. Relics, Hero Class Passive & Master Synthesis
     var totalBurn = burn + rxBurn;
     final totalPoison = poison + rxPoison;
     if (hasCinder && totalBurn > 0) {
@@ -545,8 +584,10 @@ class ReactionResolver {
     final triggersMasterSynth =
         hasPosReaction && positiveReactionsThisTurn == 1;
     var totalPressure = isNegative ? pressure : (pressure + rxPressure);
-    if (hasSilverAlembic && totalPressure > 0) {
-      totalPressure = (totalPressure * 1.30).round();
+    if (totalPressure > 0) {
+      var pMult = heroSpec.pressureBonusMult;
+      if (hasSilverAlembic) pMult *= 1.30;
+      totalPressure = (totalPressure * pMult).round();
     }
     if (triggersMasterSynth) {
       totalPressure += 25;
@@ -557,12 +598,13 @@ class ReactionResolver {
       totalShield = (totalShield * 1.25).round();
     }
 
-    // Build headline text
     final headlineParts = <String>[];
     if (triggered.isNotEmpty) {
       headlineParts.add(
         triggered.map((t) => ReactionCatalog.byType(t).nameTr).join(' + '),
       );
+    } else if (spec.isAoE) {
+      headlineParts.add('ALAN: ${spec.name}');
     } else if (clearsFlameHalo) {
       headlineParts.add('Alev Halesi Söndürüldü!');
     } else {
@@ -578,6 +620,7 @@ class ReactionResolver {
       itemSpecId: item.specId,
       element: elem,
       labelTr: '${spec.name} ${item.tierRoman}',
+      isAoECast: spec.isAoE,
       chargesBefore: item.charges,
       chargesAfter: max(0, item.charges - 1),
       willShatterBottle: item.charges <= 1,
@@ -615,13 +658,21 @@ class ReactionResolver {
       evadedBySwarm: evaded,
       breaksAshSeal: hasPosReaction,
       triggersMasterSynthesis: triggersMasterSynth,
+      chainShockToOthers: chainShock,
+      splashDamageRatio: splashRatio,
+      splashBurn: splashBurn,
+      splashPoison: splashPoison,
+      splashBlight: splashBlight,
+      splashShock: splashShock,
+      splashSoakedTurns: splashSoaked,
+      splashOiledTurns: splashOiled,
+      splashChill: splashChill,
       warningTr: warningTr,
       headlineTr: headlineParts.join(' • '),
     );
   }
 
-  /// Magnum Opus (Büyük Dönüşüm): 0 Aether, 0 Flask Charges!
-  /// Scales with elemental diversity in the player's satchel.
+  /// Magnum Opus (Büyük Dönüşüm): 0 Aether, 0 Charges — hits ALL living enemies!
   static CastPlan planMagnumOpus({
     required List<SatchelItem> items,
     required EnemyCombatSnapshot enemy,
@@ -645,17 +696,17 @@ class ReactionResolver {
       element: ElementType.bloodVoid,
       labelTr: 'Büyük Dönüşüm',
       isMagnumOpus: true,
+      isAoECast: true,
       totalPiercingDamage: pierce,
       totalShield: shield,
       curseDelta: 2,
-      shredsAllShield: false,
       halvesEnemyShield: true,
       breaksAshSeal: true,
-      headlineTr: 'BÜYÜK DÖNÜŞÜM! ($distinctElements Element)',
+      splashDamageRatio: 1.0,
+      headlineTr: 'BÜYÜK DÖNÜŞÜM! ($distinctElements Element • ALAN)',
     );
   }
 
-  /// Emergency fallback when the player empties every single flask (0/3).
   static CastPlan planEmergencySpark() {
     return const CastPlan(
       itemCoord: null,
@@ -670,8 +721,6 @@ class ReactionResolver {
     );
   }
 
-  /// Passive conduit links shown subtly in the 4x4 satchel (same-element
-  /// resonance pairs and Rune Catalyst adjacency).
   static List<(SatchelCoord, SatchelCoord, Color)> findPassiveConduitLinks({
     required List<SatchelItem> items,
     required Set<SatchelCoord> cursedTiles,

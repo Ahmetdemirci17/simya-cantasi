@@ -514,8 +514,105 @@ class EnemyCatalog {
       all.where((e) => e.act == act && !e.isElite && !e.isBoss).toList();
 
   static EnemySpec eliteForAct(int act) =>
-      all.firstWhere((e) => e.act == act && e.isElite);
+      all.firstWhere((e) => e.act == ((act - 1) % 3) + 1 && e.isElite);
 
   static EnemySpec bossForAct(int act) =>
-      all.firstWhere((e) => e.act == act && e.isBoss);
+      all.firstWhere((e) => e.act == ((act - 1) % 3) + 1 && e.isBoss);
+}
+
+class EncounterSpec {
+  const EncounterSpec({
+    required this.titleTr,
+    required this.enemyIds,
+  });
+
+  final String titleTr;
+  final List<String> enemyIds;
+}
+
+class EncounterCatalog {
+  EncounterCatalog._();
+
+  static List<EncounterSpec> duoPacksForAct(int act) {
+    final normalized = ((act - 1) % 3) + 1;
+    return switch (normalized) {
+      1 => const [
+          EncounterSpec(
+            titleTr: 'Mahzen İkilisi',
+            enemyIds: ['ash_acolyte', 'rust_warden'],
+          ),
+          EncounterSpec(
+            titleTr: 'Cıva İkizleri',
+            enemyIds: ['mercury_leech', 'ash_acolyte'],
+          ),
+          EncounterSpec(
+            titleTr: 'Kül Devriyesi (3\'lü)',
+            enemyIds: ['ash_acolyte', 'mercury_leech', 'rust_warden'],
+          ),
+        ],
+      2 => const [
+          EncounterSpec(
+            titleTr: 'Sarnıç Pusu Ekibi',
+            enemyIds: ['mire_shaman', 'leech_harvester'],
+          ),
+          EncounterSpec(
+            titleTr: 'Cüruf & Şaman',
+            enemyIds: ['slag_golem', 'mire_shaman'],
+          ),
+          EncounterSpec(
+            titleTr: 'Zehirli Üçlü (3\'lü)',
+            enemyIds: ['leech_harvester', 'mire_shaman', 'mercury_leech'],
+          ),
+        ],
+      _ => const [
+          EncounterSpec(
+            titleTr: 'Kule Muhafızları',
+            enemyIds: ['frost_inquisitor', 'volt_automaton'],
+          ),
+          EncounterSpec(
+            titleTr: 'Ayna & Buz İkilisi',
+            enemyIds: ['mirror_fiend', 'frost_inquisitor'],
+          ),
+          EncounterSpec(
+            titleTr: 'Tutulma Üçlüsü (3\'lü)',
+            enemyIds: ['volt_automaton', 'mirror_fiend', 'mire_shaman'],
+          ),
+        ],
+    };
+  }
+
+  static EncounterSpec elitePackForAct(int act) {
+    final normalized = ((act - 1) % 3) + 1;
+    return switch (normalized) {
+      1 => const EncounterSpec(
+          titleTr: 'Demir Bakire & Müridi',
+          enemyIds: ['iron_maiden', 'ash_acolyte'],
+        ),
+      2 => const EncounterSpec(
+          titleTr: 'Gölge Kargası & Sülük',
+          enemyIds: ['shadow_ravens', 'mercury_leech'],
+        ),
+      _ => const EncounterSpec(
+          titleTr: 'Karanlık Simyacı & Ayna',
+          enemyIds: ['dark_alchemist', 'mirror_fiend'],
+        ),
+    };
+  }
+
+  static EncounterSpec bossPackForAct(int act, {bool addMinion = false}) {
+    final boss = EnemyCatalog.bossForAct(act);
+    if (!addMinion) {
+      return EncounterSpec(titleTr: boss.nameTr, enemyIds: [boss.id]);
+    }
+    final normalized = ((act - 1) % 3) + 1;
+    final minion = switch (normalized) {
+      1 => 'ash_acolyte',
+      2 => 'mire_shaman',
+      _ => 'mirror_fiend',
+    };
+    return EncounterSpec(
+      titleTr: '${boss.nameTr} & Muhafızı',
+      enemyIds: [boss.id, minion],
+    );
+  }
 }

@@ -6,6 +6,7 @@ import '../audio/sound_manager.dart';
 import '../engine/shop_engine.dart';
 import '../models/alchemy_models.dart';
 import '../models/run_models.dart';
+import '../storage/progress_repository.dart';
 import '../theme/grimoire_theme.dart';
 import 'main_menu_screen.dart';
 
@@ -15,11 +16,15 @@ class AltarEventScreen extends StatefulWidget {
     required this.runState,
     required this.eventSpec,
     required this.soundManager,
+    this.mapNodeId,
+    this.repository,
   });
 
   final RunState runState;
   final AltarEventSpec eventSpec;
   final SoundManager soundManager;
+  final int? mapNodeId;
+  final ProgressRepository? repository;
 
   @override
   State<AltarEventScreen> createState() => _AltarEventScreenState();
@@ -78,7 +83,8 @@ class _AltarEventScreenState extends State<AltarEventScreen> {
         if (count == 0) run.gold += 20;
       }
       if (c.grantDoubleFlask) {
-        final pool = List<AlchemyItemSpec>.of(ItemCatalog.all)..shuffle(rng);
+        final pool = List<AlchemyItemSpec>.of(ItemCatalog.standard)
+          ..shuffle(rng);
         final names = <String>[];
         for (final spec in pool.take(2)) {
           if (ShopEngine.addRewardItem(run, spec.id)) {
@@ -89,12 +95,13 @@ class _AltarEventScreenState extends State<AltarEventScreen> {
         }
         notes.add(
           names.isNotEmpty
-              ? 'Alındı: ${names.join(' + ')} (3/3)'
+              ? 'Alındı: ${names.join(' + ')}'
               : 'Çanta dolu, +44 Altın',
         );
       }
       if (c.grantRandomItem) {
-        final pool = List<AlchemyItemSpec>.of(ItemCatalog.all)..shuffle(rng);
+        final pool = List<AlchemyItemSpec>.of(ItemCatalog.standard)
+          ..shuffle(rng);
         final ok = ShopEngine.addRewardItem(run, pool.first.id);
         notes.add(ok ? 'Alındı: ${pool.first.name}' : 'Çanta dolu, +30 Altın');
         if (!ok) run.gold += 30;
@@ -109,8 +116,12 @@ class _AltarEventScreenState extends State<AltarEventScreen> {
       }
     }
 
-    run.completeCurrentNode();
+    if (widget.mapNodeId != null) {
+      run.completeNode(widget.mapNodeId!);
+    }
+    widget.repository?.saveActiveRun(run).ignore();
     widget.soundManager.play(DarkSfx.merge);
+    widget.soundManager.hapticMedium();
     setState(() => _outcomeText = notes.join(' • '));
   }
 
@@ -141,115 +152,117 @@ class _AltarEventScreenState extends State<AltarEventScreen> {
             ),
           ],
         ),
-        body: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: GrimoireColors.leather,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: GrimoireColors.brass, width: 2),
-                ),
-                child: Column(
-                  children: [
-                    const Icon(
-                      Icons.local_fire_department_rounded,
-                      size: 46,
-                      color: GrimoireColors.ember,
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      widget.eventSpec.titleTr,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                        color: GrimoireColors.brassHi,
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: GrimoireColors.leather,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: GrimoireColors.brass, width: 2),
+                  ),
+                  child: Column(
+                    children: [
+                      const Icon(
+                        Icons.local_fire_department_rounded,
+                        size: 46,
+                        color: GrimoireColors.ember,
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      widget.eventSpec.storyTr,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        color: GrimoireColors.parchment,
-                        height: 1.45,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              if (_outcomeText == null)
-                for (final choice in widget.eventSpec.choices) ...[
-                  InkWell(
-                    onTap: () => _pickChoice(choice),
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: GrimoireColors.slate,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: GrimoireColors.brassDark,
-                          width: 1.6,
+                      const SizedBox(height: 10),
+                      Text(
+                        widget.eventSpec.titleTr,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                          color: GrimoireColors.brassHi,
                         ),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            choice.labelTr,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w900,
-                              color: GrimoireColors.brassHi,
-                            ),
+                      const SizedBox(height: 8),
+                      Text(
+                        widget.eventSpec.storyTr,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          color: GrimoireColors.parchment,
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                if (_outcomeText == null)
+                  for (final choice in widget.eventSpec.choices) ...[
+                    InkWell(
+                      onTap: () => _pickChoice(choice),
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: GrimoireColors.slate,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: GrimoireColors.brassDark,
+                            width: 1.6,
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            choice.descTr,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              color: GrimoireColors.parchmentMuted,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              choice.labelTr,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                                color: GrimoireColors.brassHi,
+                              ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 3),
+                            Text(
+                              choice.descTr,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: GrimoireColors.parchmentMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ]
+                else ...[
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: GrimoireColors.slate,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: GrimoireColors.heal, width: 2),
+                    ),
+                    child: Text(
+                      _outcomeText!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: GrimoireColors.parchment,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                ]
-              else ...[
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: GrimoireColors.slate,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: GrimoireColors.heal, width: 2),
+                  const SizedBox(height: 18),
+                  ElevatedButton.icon(
+                    onPressed: () => Navigator.of(context).pop(true),
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                    label: const Text('Haritaya Dön'),
                   ),
-                  child: Text(
-                    _outcomeText!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
-                      color: GrimoireColors.parchment,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                ElevatedButton.icon(
-                  onPressed: () => Navigator.of(context).pop(true),
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                  label: const Text('Haritaya Dön'),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

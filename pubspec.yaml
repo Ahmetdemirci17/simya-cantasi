@@ -1,7 +1,7 @@
 name: simya_cantasi
 description: "Simya Çantası: Kara İmbik — Karanlık gotik sıra tabanlı tepkime simyası mobil roguelike oyunu."
 publish_to: 'none'
-version: 2.0.0+2
+version: 3.0.0+3
 
 environment:
   sdk: ^3.14.0

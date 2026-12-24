@@ -25,25 +25,48 @@ enum DarkSfx {
   String get assetSourcePath => bundlePath.replaceFirst('assets/', '');
 }
 
-/// Pooled sound player that preloads all 15 WAV effects into RAM as BytesSource
-/// so Android, iOS, and Web play instantaneously with zero network failures.
+/// Pooled sound player that preloads all 15 WAV effects + seamless looping
+/// dark gothic ambient dungeon BGM into RAM, plus integrated HapticFeedback.
 class SoundManager {
   SoundManager({
-    bool muted = false,
+    this._muted = false,
+    this._musicMuted = false,
+    this._hapticsEnabled = true,
     this.enabled = true,
-  }) {
-    _muted = muted;
-  }
+  });
 
-  late bool _muted;
+  static const _bgmBundlePath = 'assets/audio/bgm_dungeon.wav';
+  static const _bgmAssetPath = 'audio/bgm_dungeon.wav';
+
+  bool _muted;
+  bool _musicMuted;
+  bool _hapticsEnabled;
   final bool enabled;
+
   final Map<DarkSfx, Uint8List> _cache = {};
+  Uint8List? _bgmBytes;
   final List<AudioPlayer> _pool = [];
+  AudioPlayer? _bgmPlayer;
+  bool _bgmStarted = false;
   int _poolIdx = 0;
 
   bool get isMuted => _muted;
+  bool get isMusicMuted => _musicMuted;
+  bool get isHapticsEnabled => _hapticsEnabled;
 
   void setMuted(bool muted) => _muted = muted;
+
+  void setHapticsEnabled(bool enabledVal) => _hapticsEnabled = enabledVal;
+
+  Future<void> setMusicMuted(bool muted) async {
+    _musicMuted = muted;
+    if (!enabled) return;
+    if (_musicMuted) {
+      await stopBgm();
+    } else {
+      await startBgm();
+    }
+  }
 
   Future<void> preloadAll() async {
     if (!enabled) return;
@@ -53,6 +76,62 @@ class SoundManager {
         _cache[sfx] = data.buffer.asUint8List();
       } catch (_) {}
     }
+    try {
+      final bgmData = await rootBundle.load(_bgmBundlePath);
+      _bgmBytes = bgmData.buffer.asUint8List();
+    } catch (_) {}
+  }
+
+  Future<void> startBgm() async {
+    if (!enabled || _musicMuted || _bgmStarted) return;
+    try {
+      _bgmPlayer ??= AudioPlayer();
+      await _bgmPlayer!.setReleaseMode(ReleaseMode.loop);
+      await _bgmPlayer!.setVolume(0.24);
+      final bytes = _bgmBytes;
+      if (bytes != null) {
+        await _bgmPlayer!.play(BytesSource(bytes, mimeType: 'audio/wav'));
+      } else {
+        await _bgmPlayer!.play(AssetSource(_bgmAssetPath));
+      }
+      _bgmStarted = true;
+    } catch (_) {}
+  }
+
+  Future<void> stopBgm() async {
+    _bgmStarted = false;
+    try {
+      await _bgmPlayer?.stop();
+    } catch (_) {}
+  }
+
+  // Haptic feedback helpers (safe no-op on non-haptic web/desktop)
+  void hapticSelect() {
+    if (!_hapticsEnabled) return;
+    try {
+      HapticFeedback.selectionClick();
+    } catch (_) {}
+  }
+
+  void hapticLight() {
+    if (!_hapticsEnabled) return;
+    try {
+      HapticFeedback.lightImpact();
+    } catch (_) {}
+  }
+
+  void hapticMedium() {
+    if (!_hapticsEnabled) return;
+    try {
+      HapticFeedback.mediumImpact();
+    } catch (_) {}
+  }
+
+  void hapticHeavy() {
+    if (!_hapticsEnabled) return;
+    try {
+      HapticFeedback.heavyImpact();
+    } catch (_) {}
   }
 
   AudioPlayer _next() {
@@ -96,6 +175,11 @@ class SoundManager {
   }
 
   Future<void> dispose() async {
+    await stopBgm();
+    try {
+      await _bgmPlayer?.dispose();
+    } catch (_) {}
+    _bgmPlayer = null;
     for (final p in _pool) {
       try {
         await p.dispose();

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/achievement_models.dart';
 import '../models/alchemy_models.dart';
 import '../models/enemy_models.dart';
 import '../storage/progress_repository.dart';
@@ -18,10 +19,13 @@ class GrimoireScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final progress = repository.load();
+    final unlockedCount = AchievementCatalog.all
+        .where((a) => progress.isAchievementUnlocked(a.id))
+        .length;
 
     return PortraitMobileShell(
       child: DefaultTabController(
-        length: 4,
+        length: 5,
         child: Scaffold(
           backgroundColor: GrimoireColors.ink,
           appBar: AppBar(
@@ -34,12 +38,18 @@ class GrimoireScreen extends StatelessWidget {
               indicatorColor: GrimoireColors.brassHi,
               labelColor: GrimoireColors.brassHi,
               unselectedLabelColor: GrimoireColors.parchmentMuted,
-              labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+              labelStyle: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+              ),
               tabs: [
                 Tab(text: 'Tepkimeler (${ReactionCatalog.all.length})'),
                 Tab(text: 'Şişeler (${ItemCatalog.all.length})'),
                 Tab(text: 'Yadigârlar (${RelicCatalog.all.length})'),
                 Tab(text: 'Düşmanlar (${EnemyCatalog.all.length})'),
+                Tab(
+                  text: 'Başarımlar ($unlockedCount/${AchievementCatalog.all.length})',
+                ),
               ],
             ),
           ),
@@ -76,7 +86,7 @@ class GrimoireScreen extends StatelessWidget {
                   ],
                 ],
               ),
-              // 2. 16 Alchemy Flasks
+              // 2. 19 Alchemy Flasks (16 Standard + 3 Rare Hybrid AoE)
               ListView.separated(
                 padding: const EdgeInsets.all(14),
                 itemCount: ItemCatalog.all.length,
@@ -96,6 +106,19 @@ class GrimoireScreen extends StatelessWidget {
                 itemCount: EnemyCatalog.all.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
                 itemBuilder: (_, i) => _EnemyCard(spec: EnemyCatalog.all[i]),
+              ),
+              // 5. 8 Unlockable Achievements
+              ListView.separated(
+                padding: const EdgeInsets.all(14),
+                itemCount: AchievementCatalog.all.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (_, i) {
+                  final spec = AchievementCatalog.all[i];
+                  return _AchievementCard(
+                    spec: spec,
+                    unlocked: progress.isAchievementUnlocked(spec.id),
+                  );
+                },
               ),
             ],
           ),
@@ -259,14 +282,17 @@ class _ItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isRare = spec.isRareHybrid;
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: GrimoireColors.slate,
+        color: isRare ? const Color(0xFF21162B) : GrimoireColors.slate,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: spec.element.color.withValues(alpha: 0.6),
-          width: 1.4,
+          color: isRare
+              ? const Color(0xFFD98BFF)
+              : spec.element.color.withValues(alpha: 0.6),
+          width: isRare ? 1.8 : 1.4,
         ),
       ),
       child: Row(
@@ -278,7 +304,12 @@ class _ItemCard extends StatelessWidget {
             decoration: BoxDecoration(
               color: GrimoireColors.ink,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: GrimoireColors.brassDark, width: 1.2),
+              border: Border.all(
+                color: isRare
+                    ? const Color(0xFFD98BFF)
+                    : GrimoireColors.brassDark,
+                width: 1.2,
+              ),
             ),
             child: SpriteSheetFrame(
               flameImageName: spec.flameImageName,
@@ -295,13 +326,38 @@ class _ItemCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         spec.name,
-                        style: const TextStyle(
-                          fontSize: 14,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.8,
                           fontWeight: FontWeight.w900,
-                          color: GrimoireColors.parchment,
+                          color: isRare
+                              ? const Color(0xFFF3CAFF)
+                              : GrimoireColors.parchment,
                         ),
                       ),
                     ),
+                    const SizedBox(width: 6),
+                    if (isRare)
+                      Container(
+                        margin: const EdgeInsets.only(right: 5),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF4B2163),
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        child: const Text(
+                          'NADİR • ALAN',
+                          style: TextStyle(
+                            fontSize: 8.2,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFFF0C6FF),
+                          ),
+                        ),
+                      ),
                     _ElemTag(element: spec.element),
                   ],
                 ),
@@ -315,7 +371,7 @@ class _ItemCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '3/3 Kullanım • İletken: ${spec.conduits.shortLabel} • ~${spec.basePrice}g',
+                  '${spec.defaultMaxCharges}/${spec.defaultMaxCharges} Kullanım • İletken: ${spec.conduits.shortLabel} • ~${spec.basePrice}g',
                   style: const TextStyle(
                     fontSize: 10.8,
                     fontWeight: FontWeight.w700,
@@ -480,6 +536,122 @@ class _EnemyCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _AchievementCard extends StatelessWidget {
+  const _AchievementCard({
+    required this.spec,
+    required this.unlocked,
+  });
+
+  final AchievementSpec spec;
+  final bool unlocked;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: unlocked ? 1.0 : 0.62,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: unlocked ? GrimoireColors.leather : GrimoireColors.slate,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: unlocked ? spec.accentColor : GrimoireColors.slateLight,
+            width: unlocked ? 1.8 : 1.3,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: unlocked
+                    ? spec.accentColor.withValues(alpha: 0.22)
+                    : GrimoireColors.ink,
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(
+                  color:
+                      unlocked ? spec.accentColor : GrimoireColors.slateLight,
+                  width: 1.4,
+                ),
+              ),
+              child: Icon(
+                unlocked
+                    ? Icons.emoji_events_rounded
+                    : Icons.lock_outline_rounded,
+                color: unlocked
+                    ? spec.accentColor
+                    : GrimoireColors.parchmentMuted,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          spec.nameTr,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                            color: unlocked
+                                ? spec.accentColor
+                                : GrimoireColors.parchment,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: unlocked
+                              ? GrimoireColors.heal.withValues(alpha: 0.22)
+                              : GrimoireColors.ink,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: unlocked
+                                ? GrimoireColors.heal
+                                : GrimoireColors.slateLight,
+                          ),
+                        ),
+                        child: Text(
+                          unlocked ? 'AÇILDI' : 'KİLİTLİ',
+                          style: TextStyle(
+                            fontSize: 8.8,
+                            fontWeight: FontWeight.w900,
+                            color: unlocked
+                                ? GrimoireColors.heal
+                                : GrimoireColors.parchmentMuted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    spec.descTr,
+                    style: const TextStyle(
+                      fontSize: 11.8,
+                      color: GrimoireColors.parchmentMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

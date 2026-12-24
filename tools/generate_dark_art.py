@@ -564,6 +564,68 @@ def render_item(item_id, f):
         """
         return wrap_svg(256, 256, body_shell("oil", c))
 
+    if item_id == "napalm_keg":
+        m, h, _ = ELEM_COLORS["ember"]
+        om, oh, _ = ELEM_COLORS["oil"]
+        spark_y = 28 - p * 14
+        c = f"""
+        <!-- Heavy banded iron-and-brass incendiary Napalm Keg with burning fuse -->
+        <path d="M74,82 C104,68 152,68 182,82 C196,120 196,170 182,212 C152,226 104,226 74,212 C60,170 60,120 74,82 Z" fill="#2A1A14" stroke="{INK}" stroke-width="6" stroke-linejoin="round"/>
+        <!-- Glowing molten oil-fire core seen through iron grates -->
+        <rect x="86" y="102" width="84" height="88" rx="14" fill="url(#lg_ember)"/>
+        <path d="M86,154 Q128,136 170,154 L170,190 L86,190 Z" fill="url(#lg_oil)" opacity="0.82"/>
+        <path d="M128,108 C144,132 146,156 128,172 C110,156 112,132 128,108 Z" fill="{h}" filter="url(#glow)"/>
+        <!-- Thick riveted iron barrel hoops -->
+        <path d="M66,112 Q128,128 190,112 L190,128 Q128,144 66,128 Z" fill="url(#brassGrad)" stroke="{INK}" stroke-width="4"/>
+        <path d="M66,170 Q128,186 190,170 L190,186 Q128,202 66,186 Z" fill="url(#brassGrad)" stroke="{INK}" stroke-width="4"/>
+        <!-- Sizzling burning fuse on top -->
+        <rect x="114" y="54" width="28" height="22" rx="4" fill="url(#ironGrad)" stroke="{INK}" stroke-width="4.5"/>
+        <path d="M128,54 C128,36 150,34 156,22" fill="none" stroke="{BONE_DARK}" stroke-width="6" stroke-linecap="round"/>
+        <circle cx="158" cy="{spark_y:.1f}" r="11" fill="{h}" filter="url(#glow)"/>
+        <circle cx="158" cy="{spark_y:.1f}" r="5" fill="#FFFFFF"/>
+        """
+        return wrap_svg(256, 256, body_shell("ember", c))
+
+    if item_id == "plague_bomb":
+        m, h, _ = ELEM_COLORS["venom"]
+        wm, wh, _ = ELEM_COLORS["water"]
+        c = f"""
+        <!-- Twin-chambered brass plague grenade blending dark water and toxic miasma -->
+        <circle cx="128" cy="148" r="76" fill="#131C18" stroke="{INK}" stroke-width="6"/>
+        <!-- Lower water hemisphere + upper swirling toxic gas -->
+        <path d="M58,150 Q92,136 128,150 Q164,164 198,150 A72,72 0 0,1 58,150 Z" fill="url(#lg_water)"/>
+        <path d="M62,146 A70,70 0 0,1 194,146 Q160,160 128,146 Q96,132 62,146 Z" fill="url(#lg_venom)" opacity="0.9"/>
+        {bubbles(128, 146, 44, 34, m, h, p, 7)}
+        <!-- Caged brass bio-hazard bands -->
+        <circle cx="128" cy="148" r="76" fill="url(#glassTint)"/>
+        <path d="M52,148 L204,148 M128,72 L128,224" stroke="url(#brassGrad)" stroke-width="7"/>
+        <circle cx="128" cy="148" r="22" fill="#182018" stroke="url(#brassGrad)" stroke-width="5"/>
+        <circle cx="128" cy="148" r="9" fill="{h}" filter="url(#glow)"/>
+        <!-- Pressure valve cap -->
+        <rect x="108" y="42" width="40" height="30" rx="6" fill="url(#brassGrad)" stroke="{INK}" stroke-width="5"/>
+        <circle cx="128" cy="34" r="10" fill="url(#ironGrad)" stroke="{INK}" stroke-width="4"/>
+        """
+        return wrap_svg(256, 256, body_shell("venom", c))
+
+    if item_id == "storm_cell":
+        m, h, _ = ELEM_COLORS["volt"]
+        fm, fh, _ = ELEM_COLORS["frost"]
+        zig = math.sin(p * math.tau * 2) * 8.0
+        c = f"""
+        <!-- Octagonal brass cryo-voltaic containment battery -->
+        <rect x="76" y="64" width="104" height="156" rx="18" fill="#141C24" stroke="{INK}" stroke-width="6"/>
+        <rect x="88" y="78" width="80" height="128" rx="10" fill="url(#lg_frost)" opacity="0.82"/>
+        <!-- High-voltage core lightning bolt trapped inside frost cylinder -->
+        <path d="M128,84 L{114+zig:.1f},134 L138,134 L{118-zig:.1f},196" fill="none" stroke="#FFF9CC" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+        <path d="M128,84 L{114+zig:.1f},134 L138,134 L{118-zig:.1f},196" fill="none" stroke="{m}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <!-- Top & bottom heavy riveted brass caps with copper prongs -->
+        <rect x="66" y="54" width="124" height="24" rx="7" fill="url(#brassGrad)" stroke="{INK}" stroke-width="5"/>
+        <rect x="66" y="206" width="124" height="24" rx="7" fill="url(#brassGrad)" stroke="{INK}" stroke-width="5"/>
+        <path d="M96,54 L96,26 M160,54 L160,26" stroke="url(#brassGrad)" stroke-width="9" stroke-linecap="round"/>
+        <path d="M96,30 Q128,{18+zig*0.6:.1f} 160,30" fill="none" stroke="{h}" stroke-width="4.5" filter="url(#glow)"/>
+        """
+        return wrap_svg(256, 256, body_shell("volt", c))
+
     # rune_catalyst
     m, h, d = ELEM_COLORS["void"]
     rot = p * 90.0
@@ -703,6 +765,73 @@ def render_char(char_id, f):
           <path d="M90,50 L98,18 C116,12 140,12 156,18 L162,49 Z" fill="#252024" stroke="{INK}" stroke-width="4.8"/>
           <path d="M92,42 Q128,48 160,41" fill="none" stroke="url(#brassGrad)" stroke-width="7"/>
           <rect x="132" y="37" width="12" height="12" rx="2" fill="{BRASS_HI}" stroke="{INK}" stroke-width="2.5"/>
+        </g>"""
+        return wrap_c(body)
+
+    if char_id == "storm_clockmaker":
+        # Dark steampunk-gothic Storm Clockmaker facing RIGHT with twin copper Tesla coil staff & brass monocle mask
+        arc = math.sin(p * math.tau * 2) * 5.0
+        body = f"""
+        {shadow}
+        <ellipse cx="184" cy="96" rx="64" ry="64" fill="url(#aura_volt)" opacity="{glow_p*0.9:.2f}"/>
+        <g transform="translate(0,{bob:.1f})">
+          <!-- Billowing dark slate-navy trench cape -->
+          <path d="M98,92 C72,110 {48+sway:.1f},162 {42+sway:.1f},222 L66,214 L82,232 L106,216 L128,196 Z" fill="#131B26" stroke="{INK}" stroke-width="5" stroke-linejoin="round"/>
+          <!-- Back-mounted brass cistern tank & copper dynamo wheel -->
+          <rect x="74" y="102" width="28" height="54" rx="10" fill="url(#lg_water)" stroke="url(#brassGrad)" stroke-width="4.5"/>
+          <!-- Copper Tesla Arc Staff held right -->
+          <line x1="172" y1="232" x2="188" y2="66" stroke="url(#brassGrad)" stroke-width="7.5" stroke-linecap="round"/>
+          <circle cx="190" cy="60" r="18" fill="#182028" stroke="url(#brassGrad)" stroke-width="4.5"/>
+          <circle cx="190" cy="60" r="9" fill="url(#lg_volt)" filter="url(#glow)"/>
+          <path d="M172,44 L190,{30+arc:.1f} L208,44" fill="none" stroke="#FFF8C8" stroke-width="3.5" filter="url(#glow)"/>
+          <!-- Tailored gothic clockmaker coat -->
+          <path d="M100,92 C118,86 146,88 158,100 C168,136 176,184 176,226 L150,216 L138,232 L124,192 L104,232 L88,218 L76,228 C82,180 86,128 100,92 Z" fill="url(#slateRobe)" stroke="{INK}" stroke-width="5.2" stroke-linejoin="round"/>
+          <!-- Brass gear harness & storm ampoules -->
+          <path d="M96,106 L160,168" stroke="url(#brassGrad)" stroke-width="9" stroke-linecap="round"/>
+          <circle cx="114" cy="124" r="8" fill="#3A8FD6" stroke="{INK}" stroke-width="2.5"/>
+          <circle cx="132" cy="142" r="8" fill="#E5B53A" stroke="{INK}" stroke-width="2.5"/>
+          <circle cx="148" cy="158" r="7" fill="#7DC2D6" stroke="{INK}" stroke-width="2.5"/>
+          <!-- Extended insulated gauntlet -->
+          <path d="M150,120 Q168,128 182,{138+arm_bob*0.3:.1f}" fill="none" stroke="#2D3642" stroke-width="16" stroke-linecap="round"/>
+          <circle cx="182" cy="{138+arm_bob*0.3:.1f}" r="9.5" fill="url(#brassGrad)" stroke="{INK}" stroke-width="3"/>
+          <!-- Brass mechanical owl-visored mask facing RIGHT -->
+          <path d="M102,58 C102,34 150,34 156,58 L178,74 L148,88 C126,96 104,84 102,58 Z" fill="url(#brassGrad)" stroke="{INK}" stroke-width="5" stroke-linejoin="round"/>
+          <circle cx="136" cy="58" r="12" fill="#182028" stroke="{INK}" stroke-width="3"/>
+          <circle cx="136" cy="58" r="7.5" fill="#FFF1A8" filter="url(#glow)"/>
+          <!-- Clockwork riveted tricorn / brass top hat -->
+          <path d="M62,52 Q128,38 192,50 Q144,62 62,52 Z" fill="#151D26" stroke="url(#brassGrad)" stroke-width="3.5"/>
+          <path d="M94,46 L102,16 L154,16 L160,46 Z" fill="#1E2836" stroke="{INK}" stroke-width="4.8"/>
+          <circle cx="128" cy="30" r="9" fill="none" stroke="url(#brassGrad)" stroke-width="3.5"/>
+        </g>"""
+        return wrap_c(body)
+
+    if char_id == "blood_surgeon":
+        # Dark gothic Blood Surgeon facing RIGHT with crimson vial-censer scalpel staff & bone skull-plague mask
+        body = f"""
+        {shadow}
+        <ellipse cx="184" cy="96" rx="64" ry="64" fill="url(#aura_blood)" opacity="{glow_p*0.9:.2f}"/>
+        <g transform="translate(0,{bob:.1f})">
+          <!-- Tattered crimson-lined surgical cloak -->
+          <path d="M96,90 C70,110 {44+sway:.1f},160 {38+sway:.1f},222 L62,212 L78,232 L102,216 L124,196 Z" fill="#3B1018" stroke="{INK}" stroke-width="5" stroke-linejoin="round"/>
+          <!-- Tall bone-and-brass blood siphon glaive held right -->
+          <line x1="172" y1="232" x2="188" y2="54" stroke="url(#ironGrad)" stroke-width="7"/>
+          <path d="M188,36 C214,54 214,82 188,104 Z" fill="url(#lg_blood)" stroke="{INK}" stroke-width="4"/>
+          <circle cx="188" cy="116" r="14" fill="url(#lg_blood)" stroke="url(#brassGrad)" stroke-width="4"/>
+          <!-- Heavy dark crimson cathedral surgeon coat -->
+          <path d="M100,92 C118,86 146,88 158,100 C168,136 176,184 176,226 L150,216 L138,232 L124,192 L104,232 L88,218 L76,228 C82,180 86,128 100,92 Z" fill="url(#crimsonRobe)" stroke="{INK}" stroke-width="5.2" stroke-linejoin="round"/>
+          <!-- Leather surgical apron & glowing blood phials -->
+          <path d="M108,112 L152,112 L156,204 L104,204 Z" fill="#1C1417" stroke="{BRASS_DARK}" stroke-width="3"/>
+          <circle cx="118" cy="134" r="7.5" fill="#FF6B78" stroke="{INK}" stroke-width="2.5"/>
+          <circle cx="136" cy="134" r="7.5" fill="#74B33D" stroke="{INK}" stroke-width="2.5"/>
+          <circle cx="128" cy="154" r="7.5" fill="#8AE0C8" stroke="{INK}" stroke-width="2.5"/>
+          <!-- Extended crimson-gloved arm -->
+          <path d="M150,120 Q168,128 182,{138+arm_bob*0.3:.1f}" fill="none" stroke="#4D1520" stroke-width="16" stroke-linecap="round"/>
+          <circle cx="182" cy="{138+arm_bob*0.3:.1f}" r="9.5" fill="#8C2029" stroke="{INK}" stroke-width="3"/>
+          <!-- Sculpted bone half-skull mask facing RIGHT + tall gothic hood -->
+          <path d="M90,94 C90,46 116,14 140,18 C156,22 164,44 162,76 L146,96 Z" fill="#2A0F15" stroke="{INK}" stroke-width="5"/>
+          <path d="M110,56 C112,38 148,38 156,56 L176,74 L146,88 C126,94 110,82 110,56 Z" fill="{BONE}" stroke="{INK}" stroke-width="4.8" stroke-linejoin="round"/>
+          <polygon points="130,54 148,58 134,66" fill="#FF4B5C" filter="url(#glow)"/>
+          <path d="M138,76 L154,78 M136,82 L150,84" stroke="{INK}" stroke-width="2.5"/>
         </g>"""
         return wrap_c(body)
 
@@ -1251,10 +1380,11 @@ ITEMS = [
     "pitch_oil", "tar_venom",
     "blood_nectar", "leech_jar",
     "void_ash", "rune_catalyst",
+    "napalm_keg", "plague_bomb", "storm_cell",
 ]
 
 CHARS = [
-    "alchemist",
+    "alchemist", "storm_clockmaker", "blood_surgeon",
     "ash_acolyte", "rust_warden", "mercury_leech", "iron_maiden", "boss_malakor",
     "leech_harvester", "slag_golem", "mire_shaman", "shadow_ravens", "boss_vespera",
     "frost_inquisitor", "volt_automaton", "mirror_fiend", "dark_alchemist", "boss_eclipse",
@@ -1262,10 +1392,14 @@ CHARS = [
 
 V2_ITEMS = {"cistern_water", "tide_flask", "pitch_oil", "tar_venom"}
 V2_CHARS = {"mercury_leech", "mire_shaman", "mirror_fiend"}
+V3_ITEMS = {"napalm_keg", "plague_bomb", "storm_cell"}
+V3_CHARS = {"storm_clockmaker", "blood_surgeon"}
 
 def main():
     import sys
     only_v2 = "--only-v2" in sys.argv
+    only_v3 = "--only-v3" in sys.argv
+    incremental = only_v2 or only_v3
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -1281,7 +1415,11 @@ def main():
         item_frames = {}
         for item_id in ITEMS:
             out_file = OUT_IMG / f"item_{item_id}.png"
-            if only_v2 and item_id not in V2_ITEMS and out_file.exists():
+            skip = (
+                (only_v2 and item_id not in V2_ITEMS)
+                or (only_v3 and item_id not in V3_ITEMS)
+            )
+            if skip and out_file.exists():
                 item_frames[item_id] = Image.open(out_file).convert("RGBA").crop((0, 0, 256, 256))
                 continue
             sheet = Image.new("RGBA", (1024, 256), (0, 0, 0, 0))
@@ -1297,7 +1435,11 @@ def main():
         char_frames = {}
         for char_id in CHARS:
             out_file = OUT_IMG / f"char_{char_id}.png"
-            if only_v2 and char_id not in V2_CHARS and out_file.exists():
+            skip = (
+                (only_v2 and char_id not in V2_CHARS)
+                or (only_v3 and char_id not in V3_CHARS)
+            )
+            if skip and out_file.exists():
                 char_frames[char_id] = Image.open(out_file).convert("RGBA").crop((0, 0, 256, 256))
                 continue
             sheet = Image.new("RGBA", (1024, 256), (0, 0, 0, 0))
@@ -1310,7 +1452,7 @@ def main():
             char_frames[char_id] = frames[0]
             print(f"Rendered char_{char_id}.png (4-frame sheet)")
 
-        if not only_v2:
+        if not incremental:
             bg = raster(render_dungeon_bg(), 900, 520)
             bg.save(OUT_IMG / "dungeon_bg.png", "PNG")
             bg.save(SCRATCH_DIR / "simya_dungeon_bg.png", "PNG")
@@ -1333,9 +1475,13 @@ def main():
 
         browser.close()
 
-    make_contact_sheet([(k, item_frames[k]) for k in ITEMS], SCRATCH_DIR / "simya_v2_items_sheet.png", cols=4)
-    make_contact_sheet([(k, char_frames[k]) for k in CHARS], SCRATCH_DIR / "simya_v2_chars_sheet.png", cols=4)
-    print("Done! Contact sheets saved to", SCRATCH_DIR)
+    make_contact_sheet(
+        [(k, item_frames[k]) for k in ["napalm_keg", "plague_bomb", "storm_cell"]]
+        + [(k, char_frames[k]) for k in ["alchemist", "storm_clockmaker", "blood_surgeon"]],
+        SCRATCH_DIR / "simya_v3_new_sprites.png",
+        cols=3,
+    )
+    print("Done! Contact sheet saved to", SCRATCH_DIR / "simya_v3_new_sprites.png")
 
 if __name__ == "__main__":
     main()

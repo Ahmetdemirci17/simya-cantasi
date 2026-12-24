@@ -250,6 +250,65 @@ def synth_shatter() -> list[float]:
     return out
 
 
+def synth_bgm_dungeon() -> list[float]:
+    """12-second seamless looping dark Victorian cellar drone + baroque organ fifth + gentle drips."""
+    dur = 12.0
+    n = int(SR * dur)
+    rng = random.Random(909)
+    out = [0.0] * n
+    # Loop-aligned frequencies (multiples of 1/12 Hz) for click-free seamless looping
+    # D2 (~73.42), A2 (~110.0), D3 (~146.83), F3 (~174.61), A3 (~220.0)
+    drone_freqs = [
+        (73.4167, 0.24, 0.25),
+        (110.0, 0.14, 0.3333),
+        (146.8333, 0.09, 0.1667),
+        (174.5833, 0.055, 0.5),
+        (220.0, 0.04, 0.25),
+    ]
+    # Sparse baroque low melody notes (D minor / Phrygian dark mood)
+    melody = [
+        (0.5, 293.66, 2.2, 0.11),   # D4
+        (3.0, 261.63, 2.0, 0.09),   # C4
+        (5.5, 233.08, 2.4, 0.10),   # Bb3
+        (8.5, 220.00, 2.8, 0.11),   # A3
+    ]
+    # Subtle cellar water drips
+    drips = [(2.1, 1320.0), (6.4, 1480.0), (10.2, 1210.0)]
+
+    lp = 0.0
+    for i in range(n):
+        t = i / SR
+        val = 0.0
+        for f, amp, lfo_hz in drone_freqs:
+            lfo = 0.72 + 0.28 * math.sin(2 * math.pi * lfo_hz * t)
+            val += math.sin(2 * math.pi * f * t) * amp * lfo
+        # Soft hearth ember rumble
+        noise = rng.random() * 2 - 1
+        lp = 0.04 * noise + 0.96 * lp
+        val += lp * 0.18
+        out[i] = val * 0.55
+
+    for st, f, length, amp in melody:
+        s = int(st * SR)
+        e = min(n, int((st + length) * SR))
+        for i in range(s, e):
+            t = (i - s) / SR
+            env = math.sin(min(1.0, t / 0.35) * math.pi / 2) * math.exp(-t * 1.15)
+            tone = 0.7 * math.sin(2 * math.pi * f * t) + 0.3 * math.sin(2 * math.pi * f * 2 * t)
+            out[i] += tone * env * amp
+
+    for st, f in drips:
+        s = int(st * SR)
+        e = min(n, int((st + 0.22) * SR))
+        for i in range(s, e):
+            t = (i - s) / SR
+            env = math.exp(-t * 24.0)
+            freq = f * (1.0 + 0.45 * (1.0 - math.exp(-t * 32.0)))
+            out[i] += math.sin(2 * math.pi * freq * t) * env * 0.14
+
+    return out
+
+
 def main() -> None:
     effects = {
         "sfx_select.wav": synth_select,
@@ -267,6 +326,7 @@ def main() -> None:
         "sfx_splash.wav": synth_splash,
         "sfx_extinguish.wav": synth_extinguish,
         "sfx_shatter.wav": synth_shatter,
+        "bgm_dungeon.wav": synth_bgm_dungeon,
     }
     for fname, fn in effects.items():
         save_wav(fname, fn())

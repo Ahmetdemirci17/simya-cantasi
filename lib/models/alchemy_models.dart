@@ -161,6 +161,11 @@ class AlchemyItemSpec {
     this.leechIfPoisonedHeal = 0,
     this.leechIfPoisonedShield = 0,
     this.isCatalyst = false,
+    this.isRareHybrid = false,
+    this.isAoE = false,
+    this.defaultMaxCharges = 3,
+    this.appliesBlight = false,
+    this.appliesShock = false,
   });
 
   final String id;
@@ -188,6 +193,11 @@ class AlchemyItemSpec {
   final int leechIfPoisonedHeal;
   final int leechIfPoisonedShield;
   final bool isCatalyst;
+  final bool isRareHybrid;
+  final bool isAoE;
+  final int defaultMaxCharges;
+  final bool appliesBlight;
+  final bool appliesShock;
 
   String get assetPath => 'assets/images/item_$id.png';
   String get flameImageName => 'item_$id.png';
@@ -402,7 +412,63 @@ class ItemCatalog {
       pressureGain: 25,
       isCatalyst: true,
     ),
+    // 8. Rare Hybrid AoE Flasks (2/2 Charges — High-value Lock targets in Shop!)
+    AlchemyItemSpec(
+      id: 'napalm_keg',
+      name: 'Napalm Fıçısı',
+      shortName: 'Napalm',
+      element: ElementType.ember,
+      conduits: ConduitMask.all,
+      basePrice: 34,
+      summaryTr: 'ALAN: Tüm düşmana 9 Hsr + 4 Yanık + Yağlı (2/2)',
+      damage: 9,
+      burn: 4,
+      oiledTurns: 2,
+      pressureGain: 20,
+      isRareHybrid: true,
+      isAoE: true,
+      defaultMaxCharges: 2,
+    ),
+    AlchemyItemSpec(
+      id: 'plague_bomb',
+      name: 'Veba Bombası',
+      shortName: 'Veba B.',
+      element: ElementType.venom,
+      conduits: ConduitMask.all,
+      basePrice: 34,
+      summaryTr: 'ALAN: Tüm düşmana 5 Hsr + 5 Zehir + Islak + Veba (2/2)',
+      damage: 5,
+      poison: 5,
+      soakedTurns: 2,
+      appliesBlight: true,
+      pressureGain: 20,
+      isRareHybrid: true,
+      isAoE: true,
+      defaultMaxCharges: 2,
+    ),
+    AlchemyItemSpec(
+      id: 'storm_cell',
+      name: 'Kıyamet Aküsü',
+      shortName: 'Akü',
+      element: ElementType.volt,
+      conduits: ConduitMask.all,
+      basePrice: 36,
+      summaryTr: 'ALAN: Tüm düşmana 11 Delici + Donuk + Şok (2/2)',
+      piercingDamage: 11,
+      chill: 1,
+      appliesShock: true,
+      pressureGain: 22,
+      isRareHybrid: true,
+      isAoE: true,
+      defaultMaxCharges: 2,
+    ),
   ];
+
+  static List<AlchemyItemSpec> get standard =>
+      all.where((e) => !e.isRareHybrid).toList();
+
+  static List<AlchemyItemSpec> get rareHybrids =>
+      all.where((e) => e.isRareHybrid).toList();
 
   static AlchemyItemSpec byId(String id) =>
       all.firstWhere((e) => e.id == id);
@@ -429,7 +495,7 @@ class SatchelItem {
   final int row;
   final int tier; // 1, 2, or 3
   final int charges; // 3 -> 2 -> 1 -> 0 (shatters!)
-  final int maxCharges; // default 3 (4 with Crystal Stopper relic)
+  final int maxCharges; // default 3 (or 2 for rare hybrids / Thin Glass; +1 with Crystal Stopper)
   final bool ashSealed;
 
   SatchelCoord get coord => SatchelCoord(col, row);
@@ -482,6 +548,26 @@ class SatchelItem {
       ashSealed: ashSealed ?? this.ashSealed,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'uid': uid,
+        'specId': specId,
+        'col': col,
+        'row': row,
+        'tier': tier,
+        'charges': charges,
+        'maxCharges': maxCharges,
+      };
+
+  factory SatchelItem.fromJson(Map<String, dynamic> json) => SatchelItem(
+        uid: json['uid'] as String,
+        specId: json['specId'] as String,
+        col: json['col'] as int,
+        row: json['row'] as int,
+        tier: (json['tier'] as int?) ?? 1,
+        charges: (json['charges'] as int?) ?? 3,
+        maxCharges: (json['maxCharges'] as int?) ?? 3,
+      );
 }
 
 enum ReactionType {

@@ -9,18 +9,21 @@ class ShopOffer {
     required this.specId,
     required this.price,
     this.purchased = false,
+    this.locked = false,
   });
 
   final String specId;
   final int price;
   final bool purchased;
+  final bool locked;
 
   AlchemyItemSpec get spec => ItemCatalog.byId(specId);
 
-  ShopOffer copyWith({bool? purchased}) => ShopOffer(
+  ShopOffer copyWith({bool? purchased, bool? locked}) => ShopOffer(
         specId: specId,
         price: price,
         purchased: purchased ?? this.purchased,
+        locked: locked ?? this.locked,
       );
 }
 
@@ -38,8 +41,6 @@ class ShopEngine {
   static const int purifyCost = 40;
   static const int offersPerShop = 6;
 
-  /// Reroll cost resets on every new shop visit!
-  /// Merchant Seal relic makes the first reroll in each shop FREE (0g).
   static int rerollCost(RunState run, {required int rerollsUsedInShop}) {
     if (rerollsUsedInShop == 0 && run.hasRelic('merchant_seal')) {
       return 0;
@@ -47,24 +48,34 @@ class ShopEngine {
     final paidCount = run.hasRelic('merchant_seal')
         ? max(0, rerollsUsedInShop - 1)
         : rerollsUsedInShop;
-    return run.diffConfig.baseRerollCost + paidCount * 5;
+    final baseCost = run.dailyMutator == DailyMutator.generousLantern
+        ? 5
+        : run.diffConfig.baseRerollCost;
+    return baseCost + paidCount * 5;
   }
 
-  /// Generates 6 varied flasks for the shop. Guarantees at least 1 flask
-  /// matching the upcoming enemy's elemental weakness so scouting + reroll
-  /// always yields tactical options.
+  static int priceForSpec(AlchemyItemSpec spec, int act, {RunState? run}) {
+    final discount =
+        run?.dailyMutator == DailyMutator.generousLantern ? 0.80 : 1.0;
+    final actFactor = 0.94 + min(act, 5) * 0.06;
+    return max(10, (spec.basePrice * actFactor * discount).round());
+  }
+
+  /// Generates 6 varied flasks (including occasional Rare Hybrid AoE flasks)
+  /// and guarantees at least 1 counter to the upcoming enemy's weakness.
   static List<ShopOffer> generateOffers({
     required int act,
     EnemySpec? upcomingEnemy,
+    RunState? run,
     Random? random,
   }) {
     final rng = random ?? Random();
     final selected = <AlchemyItemSpec>[];
     final usedIds = <String>{};
 
-    // Guarantee at least 1 weakness-counter flask for the upcoming threat
+    // 1. Guarantee at least 1 weakness-counter flask for the upcoming threat
     if (upcomingEnemy != null && upcomingEnemy.weaknesses.isNotEmpty) {
-      final weakPool = ItemCatalog.all
+      final weakPool = ItemCatalog.standard
           .where((spec) => upcomingEnemy.weaknesses.contains(spec.element))
           .toList()
         ..shuffle(rng);
@@ -74,8 +85,16 @@ class ShopEngine {
       }
     }
 
-    // Prefer elemental diversity for remaining slots
-    final remaining = ItemCatalog.all
+    // 2. Include 1 Rare Hybrid AoE Flask (55% chance in Act 1, guaranteed in Act 2+!)
+    if (act >= 2 || rng.nextDouble() < 0.55) {
+      final hybrids = List<AlchemyItemSpec>.of(ItemCatalog.rareHybrids)
+        ..shuffle(rng);
+      selected.add(hybrids.first);
+      usedIds.add(hybrids.first.id);
+    }
+
+    // 3. Fill remaining slots with elemental diversity
+    final remaining = ItemCatalog.standard
         .where((spec) => !usedIds.contains(spec.id))
         .toList()
       ..shuffle(rng);
@@ -98,15 +117,65 @@ class ShopEngine {
         .map(
           (spec) => ShopOffer(
             specId: spec.id,
-            price: (spec.basePrice * (0.94 + act * 0.06)).round(),
+            price: priceForSpec(spec, act, run: run),
           ),
         )
         .toList();
   }
 
+  /// Toggles lock on an unpurchased offer so it survives Reroll!
+  static bool toggleLock(List<ShopOffer> offers, int index) {
+    if (index < 0 || index >= offers.length) return false;
+    final offer = offers[index];
+    if (offer.purchased) return false;
+    offers[index] = offer.copyWith(locked: !offer.locked);
+    return true;
+  }
+
+  /// Rerolls ONLY unlocked offers while preserving locked slots in place!
+  static List<ShopOffer> rerollOffers({
+    required List<ShopOffer> currentOffers,
+    required int act,
+    required RunState run,
+    EnemySpec? upcomingEnemy,
+    Random? random,
+  }) {
+    final fresh = generateOffers(
+      act: act,
+      upcomingEnemy: upcomingEnemy,
+      run: run,
+      random: random,
+    );
+    final result = <ShopOffer>[];
+    var freshIdx = 0;
+    for (var i = 0; i < currentOffers.length; i++) {
+      final cur = currentOffers[i];
+      if (cur.locked && !cur.purchased) {
+        result.add(cur);
+      } else {
+        // Avoid duplicating an already-locked spec if possible
+        final lockedIds = currentOffers
+            .where((o) => o.locked && !o.purchased)
+            .map((o) => o.specId)
+            .toSet();
+        ShopOffer replacement = fresh[freshIdx % fresh.length];
+        for (var tries = 0; tries < fresh.length; tries++) {
+          final cand = fresh[(freshIdx + tries) % fresh.length];
+          if (!lockedIds.contains(cand.specId)) {
+            replacement = cand;
+            freshIdx = (freshIdx + tries + 1) % fresh.length;
+            break;
+          }
+        }
+        result.add(replacement);
+      }
+    }
+    return result;
+  }
+
   static List<AlchemyItemSpec> generateRewardChoices({Random? random}) {
     final rng = random ?? Random();
-    final pool = List<AlchemyItemSpec>.of(ItemCatalog.all)..shuffle(rng);
+    final pool = List<AlchemyItemSpec>.of(ItemCatalog.standard)..shuffle(rng);
     return pool.take(3).toList();
   }
 
@@ -121,8 +190,16 @@ class ShopEngine {
     return remaining.take(3).toList();
   }
 
-  static int newBottleCharges(RunState run) =>
-      run.hasRelic('crystal_stopper') ? 4 : 3;
+  static int newBottleCharges(RunState run, [AlchemyItemSpec? spec]) {
+    var base = spec?.defaultMaxCharges ?? 3;
+    if (run.dailyMutator == DailyMutator.thinGlass) {
+      base = min(base, 2);
+    }
+    if (run.hasRelic('crystal_stopper')) {
+      base += 1;
+    }
+    return base;
+  }
 
   static bool buyOffer(RunState run, List<ShopOffer> offers, int index) {
     if (index < 0 || index >= offers.length) return false;
@@ -131,8 +208,9 @@ class ShopEngine {
     final empty = run.firstEmptySlot();
     if (empty == null) return false;
 
-    final ch = newBottleCharges(run);
+    final ch = newBottleCharges(run, offer.spec);
     run.gold -= offer.price;
+    run.stats.goldSpent += offer.price;
     run.satchelItems.add(
       SatchelItem(
         uid: run.allocateUid(),
@@ -143,12 +221,13 @@ class ShopEngine {
         maxCharges: ch,
       ),
     );
-    offers[index] = offer.copyWith(purchased: true);
+    offers[index] = offer.copyWith(purchased: true, locked: false);
     return true;
   }
 
   static bool addRewardItem(RunState run, String specId) {
-    final ch = newBottleCharges(run);
+    final spec = ItemCatalog.byId(specId);
+    final ch = newBottleCharges(run, spec);
     final empty = run.firstEmptySlot();
     if (empty != null) {
       run.satchelItems.add(
@@ -163,7 +242,6 @@ class ShopEngine {
       );
       return true;
     }
-    // Auto-merge into an existing Tier 1 matching bottle & refill charges if satchel is full
     final mergeIdx = run.satchelItems
         .indexWhere((i) => i.specId == specId && i.tier == 1);
     if (mergeIdx >= 0) {
@@ -177,9 +255,6 @@ class ShopEngine {
     return false;
   }
 
-  /// Moves item at [from] to [to], swaps if occupied by different item,
-  /// or MERGES (Damıtma: I→II→III) if identical specId & tier — restoring full
-  /// charges (3/3 or 4/4) on the distilled bottle!
   static MoveMergeResult moveOrMerge(
     RunState run,
     SatchelCoord from,
@@ -216,14 +291,13 @@ class ShopEngine {
       return MoveMergeResult.merged;
     }
 
-    // Swap positions
     run.satchelItems[idxA] = itemA.copyWith(col: to.col, row: to.row);
     run.satchelItems[idxB] = itemB.copyWith(col: from.col, row: from.row);
     return MoveMergeResult.swapped;
   }
 
   static int sellItem(RunState run, SatchelCoord coord) {
-    if (run.satchelItems.length <= 1) return 0; // Keep at least 1 bottle
+    if (run.satchelItems.length <= 1) return 0;
     final idx = run.satchelItems.indexWhere((i) => i.coord == coord);
     if (idx == -1) return 0;
     final val = run.satchelItems[idx].sellValue;
@@ -235,14 +309,24 @@ class ShopEngine {
   static bool restHeal(RunState run) {
     if (run.gold < restCost || run.hp >= run.maxHp) return false;
     run.gold -= restCost;
+    run.stats.goldSpent += restCost;
     final heal = (run.maxHp * 0.35).round();
     run.hp = min(run.maxHp, run.hp + heal);
     return true;
   }
 
+  /// Free Lantern Camp heal (+40% Max HP)
+  static int campRestHeal(RunState run) {
+    final before = run.hp;
+    final heal = (run.maxHp * 0.40).round();
+    run.hp = min(run.maxHp, run.hp + heal);
+    return run.hp - before;
+  }
+
   static bool purifyCursedTile(RunState run) {
     if (run.cursedTiles.isEmpty || run.gold < purifyCost) return false;
     run.gold -= purifyCost;
+    run.stats.goldSpent += purifyCost;
     run.cursedTiles.remove(run.cursedTiles.first);
     return true;
   }
@@ -263,7 +347,6 @@ class ShopEngine {
     return true;
   }
 
-  /// Refills +1 charge on every bottle currently in the satchel (up to maxCharges).
   static int refillAllChargesByOne(RunState run) {
     var refilled = 0;
     for (var i = 0; i < run.satchelItems.length; i++) {

@@ -1,12 +1,17 @@
 import 'dart:math';
 
+import 'achievement_models.dart';
 import 'alchemy_models.dart';
 import 'difficulty_config.dart';
 import 'enemy_models.dart';
+import 'hero_class.dart';
 
 enum RunNodeKind {
   combat,
+  duoCombat,
   altar,
+  camp,
+  treasure,
   elite,
   boss,
 }
@@ -14,36 +19,145 @@ enum RunNodeKind {
 extension RunNodeKindX on RunNodeKind {
   String get labelTr => switch (this) {
         RunNodeKind.combat => 'Çatışma',
+        RunNodeKind.duoCombat => 'Sürü Çatışması',
         RunNodeKind.altar => 'Karanlık Sunak',
+        RunNodeKind.camp => 'Fener Kampı',
+        RunNodeKind.treasure => 'Simya Sandığı',
         RunNodeKind.elite => 'Elit Muhafız',
         RunNodeKind.boss => 'Bölüm Boss',
       };
+
+  bool get isCombat =>
+      this == RunNodeKind.combat ||
+      this == RunNodeKind.duoCombat ||
+      this == RunNodeKind.elite ||
+      this == RunNodeKind.boss;
+}
+
+enum DailyMutator {
+  none,
+  thinGlass, // 2/2 charges, +30% dmg, +50% gold
+  stormNight, // enemies start soaked 3t, +20% HP
+  generousLantern, // Reroll 5g, -20% shop prices, +15% enemy dmg
+  cursedBounty, // +25 starting pressure per battle, 1 cursed tile
+}
+
+extension DailyMutatorX on DailyMutator {
+  String get nameTr => switch (this) {
+        DailyMutator.none => 'Standart',
+        DailyMutator.thinGlass => 'İnce Cam',
+        DailyMutator.stormNight => 'Fırtına Gecesi',
+        DailyMutator.generousLantern => 'Cömert Fener',
+        DailyMutator.cursedBounty => 'Lanetli Bereket',
+      };
+
+  String get descTr => switch (this) {
+        DailyMutator.none => '',
+        DailyMutator.thinGlass => 'Şişeler 2/2 şarjlı ama +%30 hasar & +%50 altın!',
+        DailyMutator.stormNight => 'Tüm düşmanlar Islak (3t) başlar ama Canları +%20!',
+        DailyMutator.generousLantern => 'Reroll 5g, mağaza %20 indirimli, düşman saldırısı +%15!',
+        DailyMutator.cursedBounty => 'Her savaş +25 İmbik Basıncı ile başlar • 1 Lanetli Karo!',
+      };
+}
+
+class DailyChallengeInfo {
+  const DailyChallengeInfo({
+    required this.dateKey,
+    required this.seed,
+    required this.mutator,
+    required this.heroClass,
+  });
+
+  final String dateKey;
+  final int seed;
+  final DailyMutator mutator;
+  final HeroClassId heroClass;
+
+  static DailyChallengeInfo forDate(DateTime dt) {
+    final y = dt.year;
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    final dateKey = '$y-$m-$d';
+    final seed = y * 10000 + dt.month * 100 + dt.day;
+    const mutators = [
+      DailyMutator.thinGlass,
+      DailyMutator.stormNight,
+      DailyMutator.generousLantern,
+      DailyMutator.cursedBounty,
+    ];
+    final mutator = mutators[seed % mutators.length];
+    final cls = HeroClassId.values[seed % HeroClassId.values.length];
+    return DailyChallengeInfo(
+      dateKey: dateKey,
+      seed: seed,
+      mutator: mutator,
+      heroClass: cls,
+    );
+  }
 }
 
 class RunNode {
   const RunNode({
-    required this.index,
+    required this.id,
     required this.act,
+    required this.row,
+    required this.col,
     required this.kind,
     required this.titleTr,
-    this.enemyId,
+    this.enemyIds = const [],
+    this.nextNodeIds = const [],
     this.completed = false,
   });
 
-  final int index;
+  final int id;
   final int act;
+  final int row; // 0..4 (Row 0 entry -> Row 1-3 branching -> Row 4 Boss)
+  final int col; // 0..2 horizontal slot
   final RunNodeKind kind;
   final String titleTr;
-  final String? enemyId;
+  final List<String> enemyIds;
+  final List<int> nextNodeIds;
   final bool completed;
 
+  String? get primaryEnemyId => enemyIds.isNotEmpty ? enemyIds.first : null;
+
   RunNode copyWith({bool? completed}) => RunNode(
-        index: index,
+        id: id,
         act: act,
+        row: row,
+        col: col,
         kind: kind,
         titleTr: titleTr,
-        enemyId: enemyId,
+        enemyIds: enemyIds,
+        nextNodeIds: nextNodeIds,
         completed: completed ?? this.completed,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'act': act,
+        'row': row,
+        'col': col,
+        'kind': kind.name,
+        'titleTr': titleTr,
+        'enemyIds': enemyIds,
+        'nextNodeIds': nextNodeIds,
+        'completed': completed,
+      };
+
+  factory RunNode.fromJson(Map<String, dynamic> json) => RunNode(
+        id: json['id'] as int,
+        act: json['act'] as int,
+        row: json['row'] as int,
+        col: json['col'] as int,
+        kind: RunNodeKind.values.firstWhere(
+          (e) => e.name == json['kind'],
+          orElse: () => RunNodeKind.combat,
+        ),
+        titleTr: json['titleTr'] as String,
+        enemyIds: (json['enemyIds'] as List<dynamic>).cast<String>(),
+        nextNodeIds: (json['nextNodeIds'] as List<dynamic>).cast<int>(),
+        completed: (json['completed'] as bool?) ?? false,
       );
 }
 
@@ -125,7 +239,7 @@ class AltarEventCatalog {
       choices: [
         AltarChoice(
           labelTr: 'Şişeyi Damıt & Doldur',
-          descTr: 'Rastgele 1 şişe Seviye atlar (I→II / II→III) ve 3/3 dolar.',
+          descTr: 'Rastgele 1 şişe Seviye atlar (I→II / II→III) ve tam dolar.',
           upgradeRandomItem: true,
         ),
         AltarChoice(
@@ -136,7 +250,7 @@ class AltarEventCatalog {
         ),
         AltarChoice(
           labelTr: 'Raftan Çift Şişe Al',
-          descTr: 'Rastgele 2 taze (3/3) şişe kazan.',
+          descTr: 'Rastgele 2 taze şişe kazan.',
           grantDoubleFlask: true,
         ),
       ],
@@ -238,7 +352,7 @@ class AltarEventCatalog {
         ),
         AltarChoice(
           labelTr: 'Taze Stok İste',
-          descTr: 'Rastgele 2 taze (3/3) şişe kazan.',
+          descTr: 'Rastgele 2 taze şişe kazan.',
           grantDoubleFlask: true,
         ),
       ],
@@ -254,123 +368,327 @@ class AltarEventCatalog {
 class RunState {
   RunState({
     required this.difficulty,
+    required this.heroClass,
     required this.hp,
     required this.maxHp,
     required this.gold,
     required this.satchelItems,
     required this.cursedTiles,
     required this.relicIds,
-    required this.nodes,
-    required this.currentNodeIndex,
+    required this.currentAct,
+    required this.actNodes,
+    required this.lastCompletedNodeId,
     required this.score,
+    required this.seed,
+    required this.stats,
+    this.isDaily = false,
+    this.dailyDateKey,
+    this.dailyMutator = DailyMutator.none,
+    this.isEndless = false,
     this.nextUid = 20,
     this.discoveredReactions = const {},
   });
 
-  factory RunState.newRun(DifficultyTier tier, {Random? random}) {
-    final rng = random ?? Random();
+  factory RunState.newRun(
+    DifficultyTier tier, {
+    HeroClassId heroClass = HeroClassId.plagueAlchemist,
+    DailyChallengeInfo? dailyInfo,
+    int? seed,
+    Random? random,
+  }) {
+    final effectiveClass = dailyInfo?.heroClass ?? heroClass;
+    final effectiveSeed = dailyInfo?.seed ?? seed ?? (random?.nextInt(999999) ?? Random().nextInt(999999));
+    final rng = random ?? Random(effectiveSeed);
     final cfg = DifficultyCatalog.byTier(tier);
+    final cls = HeroClassCatalog.byId(effectiveClass);
+    final mutator = dailyInfo?.mutator ?? DailyMutator.none;
 
-    // Starter 6 core-element flasks (3/3 charges each = 18 total charges)
-    // Gives immediate access to Water->Volt, Water->Frost, Oil->Fire, Oil->Venom,
-    // and also lets careless Fire->Water Extinguish happen if tapped blindly!
-    final starterItems = <SatchelItem>[
-      const SatchelItem(uid: 'i1', specId: 'ember_flask', col: 0, row: 1, charges: 3, maxCharges: 3),
-      const SatchelItem(uid: 'i2', specId: 'cistern_water', col: 1, row: 1, charges: 3, maxCharges: 3),
-      const SatchelItem(uid: 'i3', specId: 'volt_coil', col: 2, row: 1, charges: 3, maxCharges: 3),
-      const SatchelItem(uid: 'i4', specId: 'frost_vial', col: 0, row: 2, charges: 3, maxCharges: 3),
-      const SatchelItem(uid: 'i5', specId: 'venom_extract', col: 1, row: 2, charges: 3, maxCharges: 3),
-      const SatchelItem(uid: 'i6', specId: 'pitch_oil', col: 2, row: 2, charges: 3, maxCharges: 3),
+    final startCharges = mutator == DailyMutator.thinGlass ? 2 : 3;
+    final starterCoords = const [
+      SatchelCoord(0, 1),
+      SatchelCoord(1, 1),
+      SatchelCoord(2, 1),
+      SatchelCoord(0, 2),
+      SatchelCoord(1, 2),
+      SatchelCoord(2, 2),
     ];
 
+    final starterItems = <SatchelItem>[];
+    for (var i = 0; i < cls.starterItemSpecIds.length && i < starterCoords.length; i++) {
+      final specId = cls.starterItemSpecIds[i];
+      final spec = ItemCatalog.byId(specId);
+      final ch = min(spec.defaultMaxCharges, startCharges);
+      starterItems.add(
+        SatchelItem(
+          uid: 'i${i + 1}',
+          specId: specId,
+          col: starterCoords[i].col,
+          row: starterCoords[i].row,
+          charges: ch,
+          maxCharges: ch,
+        ),
+      );
+    }
+
     final cursed = <SatchelCoord>{};
-    if (cfg.startsWithCursedTile) {
+    if (cfg.startsWithCursedTile || mutator == DailyMutator.cursedBounty) {
       cursed.add(const SatchelCoord(3, 3));
     }
 
-    final nodes = <RunNode>[];
-    var idx = 0;
-    for (var act = 1; act <= 3; act++) {
-      final regulars = EnemyCatalog.regularsForAct(act);
-      final picked = regulars[rng.nextInt(regulars.length)];
-      final elite = EnemyCatalog.eliteForAct(act);
-      final boss = EnemyCatalog.bossForAct(act);
-      final actName = switch (act) {
-        1 => 'Kül Mahzeni',
-        2 => 'Zehirli Sarnıç',
-        _ => 'Tutulma Kulesi',
-      };
+    final startHp = max(30, cfg.startingHp + cls.hpOffset);
+    final startGold = max(20, cfg.startingGold + cls.goldOffset);
 
-      nodes.add(RunNode(
-        index: idx++,
-        act: act,
-        kind: RunNodeKind.combat,
-        titleTr: picked.nameTr,
-        enemyId: picked.id,
-      ));
-      nodes.add(RunNode(
-        index: idx++,
-        act: act,
-        kind: RunNodeKind.altar,
-        titleTr: '$actName Sunağı',
-      ));
-      nodes.add(RunNode(
-        index: idx++,
-        act: act,
-        kind: RunNodeKind.elite,
-        titleTr: elite.nameTr,
-        enemyId: elite.id,
-      ));
-      nodes.add(RunNode(
-        index: idx++,
-        act: act,
-        kind: RunNodeKind.boss,
-        titleTr: boss.nameTr,
-        enemyId: boss.id,
-      ));
-    }
+    final act1Nodes = generateActBranchingMap(
+      act: 1,
+      tier: tier,
+      rng: rng,
+    );
 
     return RunState(
       difficulty: tier,
-      hp: cfg.startingHp,
-      maxHp: cfg.startingHp,
-      gold: cfg.startingGold,
+      heroClass: effectiveClass,
+      hp: startHp,
+      maxHp: startHp,
+      gold: startGold,
       satchelItems: starterItems,
       cursedTiles: cursed,
       relicIds: [],
-      nodes: nodes,
-      currentNodeIndex: 0,
+      currentAct: 1,
+      actNodes: act1Nodes,
+      lastCompletedNodeId: null,
       score: 0,
+      seed: effectiveSeed,
+      stats: RunStats(),
+      isDaily: dailyInfo != null,
+      dailyDateKey: dailyInfo?.dateKey,
+      dailyMutator: mutator,
+      isEndless: false,
       nextUid: 20,
       discoveredReactions: {},
     );
   }
 
+  /// Builds a 5-row Slay-the-Spire style Directed Acyclic Graph for an Act:
+  /// Row 0: Entry Combat (1 node)
+  /// Row 1: 3 branches (Duo Swarm / Dark Altar / Lantern Camp)
+  /// Row 2: 3 branches (Elite Pack / Alchemy Treasure / Regular Combat)
+  /// Row 3: 2 branches (Lantern Camp / Elite or Altar)
+  /// Row 4: Act Boss (converges all branches!)
+  static List<RunNode> generateActBranchingMap({
+    required int act,
+    required DifficultyTier tier,
+    required Random rng,
+  }) {
+    final normalizedAct = ((act - 1) % 3) + 1;
+    final regulars = EnemyCatalog.regularsForAct(normalizedAct);
+    final regA = regulars[rng.nextInt(regulars.length)];
+    final regB = regulars[(regulars.indexOf(regA) + 1) % regulars.length];
+    final duos = EncounterCatalog.duoPacksForAct(act);
+    final duo = duos[rng.nextInt(duos.length)];
+    final elitePack = EncounterCatalog.elitePackForAct(act);
+    final addBossMinion =
+        act >= 4 || tier == DifficultyTier.forbiddenMaster || tier == DifficultyTier.eclipse;
+    final bossPack = EncounterCatalog.bossPackForAct(act, addMinion: addBossMinion);
+
+    final actName = switch (normalizedAct) {
+      1 => 'Kül Mahzeni',
+      2 => 'Zehirli Sarnıç',
+      _ => 'Tutulma Kulesi',
+    };
+
+    final baseId = act * 100;
+    // IDs:
+    // 0: Row 0 col 1 (Entry) -> connects to 1, 2, 3
+    // 1: Row 1 col 0 (Duo Swarm) -> connects to 4, 5
+    // 2: Row 1 col 1 (Dark Altar) -> connects to 4, 5, 6
+    // 3: Row 1 col 2 (Lantern Camp) -> connects to 5, 6
+    // 4: Row 2 col 0 (Elite Pack) -> connects to 7
+    // 5: Row 2 col 1 (Alchemy Treasure) -> connects to 7, 8
+    // 6: Row 2 col 2 (Regular Combat) -> connects to 8
+    // 7: Row 3 col 0 (Lantern Camp) -> connects to 9
+    // 8: Row 3 col 2 (Dark Altar) -> connects to 9
+    // 9: Row 4 col 1 (Act Boss)
+    return [
+      RunNode(
+        id: baseId + 0,
+        act: act,
+        row: 0,
+        col: 1,
+        kind: RunNodeKind.combat,
+        titleTr: regA.nameTr,
+        enemyIds: [regA.id],
+        nextNodeIds: [baseId + 1, baseId + 2, baseId + 3],
+      ),
+      RunNode(
+        id: baseId + 1,
+        act: act,
+        row: 1,
+        col: 0,
+        kind: RunNodeKind.duoCombat,
+        titleTr: duo.titleTr,
+        enemyIds: duo.enemyIds,
+        nextNodeIds: [baseId + 4, baseId + 5],
+      ),
+      RunNode(
+        id: baseId + 2,
+        act: act,
+        row: 1,
+        col: 1,
+        kind: RunNodeKind.altar,
+        titleTr: '$actName Sunağı',
+        nextNodeIds: [baseId + 4, baseId + 5, baseId + 6],
+      ),
+      RunNode(
+        id: baseId + 3,
+        act: act,
+        row: 1,
+        col: 2,
+        kind: RunNodeKind.camp,
+        titleTr: 'Fener Kampı',
+        nextNodeIds: [baseId + 5, baseId + 6],
+      ),
+      RunNode(
+        id: baseId + 4,
+        act: act,
+        row: 2,
+        col: 0,
+        kind: RunNodeKind.elite,
+        titleTr: elitePack.titleTr,
+        enemyIds: elitePack.enemyIds,
+        nextNodeIds: [baseId + 7],
+      ),
+      RunNode(
+        id: baseId + 5,
+        act: act,
+        row: 2,
+        col: 1,
+        kind: RunNodeKind.treasure,
+        titleTr: 'Simya Sandığı',
+        nextNodeIds: [baseId + 7, baseId + 8],
+      ),
+      RunNode(
+        id: baseId + 6,
+        act: act,
+        row: 2,
+        col: 2,
+        kind: RunNodeKind.combat,
+        titleTr: regB.nameTr,
+        enemyIds: [regB.id],
+        nextNodeIds: [baseId + 8],
+      ),
+      RunNode(
+        id: baseId + 7,
+        act: act,
+        row: 3,
+        col: 0,
+        kind: RunNodeKind.camp,
+        titleTr: 'Boss Öncesi Kamp',
+        nextNodeIds: [baseId + 9],
+      ),
+      RunNode(
+        id: baseId + 8,
+        act: act,
+        row: 3,
+        col: 2,
+        kind: RunNodeKind.altar,
+        titleTr: 'Son Sunak',
+        nextNodeIds: [baseId + 9],
+      ),
+      RunNode(
+        id: baseId + 9,
+        act: act,
+        row: 4,
+        col: 1,
+        kind: RunNodeKind.boss,
+        titleTr: bossPack.titleTr,
+        enemyIds: bossPack.enemyIds,
+        nextNodeIds: const [],
+      ),
+    ];
+  }
+
   final DifficultyTier difficulty;
+  final HeroClassId heroClass;
   int hp;
   int maxHp;
   int gold;
   final List<SatchelItem> satchelItems;
   final Set<SatchelCoord> cursedTiles;
   final List<String> relicIds;
-  final List<RunNode> nodes;
-  int currentNodeIndex;
+  int currentAct;
+  List<RunNode> actNodes;
+  int? lastCompletedNodeId;
   int score;
+  final int seed;
+  final RunStats stats;
+  final bool isDaily;
+  final String? dailyDateKey;
+  final DailyMutator dailyMutator;
+  bool isEndless;
   int nextUid;
   Set<ReactionType> discoveredReactions;
 
   DifficultyConfig get diffConfig => DifficultyCatalog.byTier(difficulty);
+  HeroClassSpec get heroSpec => HeroClassCatalog.byId(heroClass);
 
-  bool get isRunComplete => currentNodeIndex >= nodes.length;
-  RunNode? get currentNode =>
-      isRunComplete ? null : nodes[currentNodeIndex];
+  /// Endless scaling multipliers for Act 4+ (Act 1-3 = 1.0)
+  double get endlessHpScale =>
+      currentAct <= 3 ? 1.0 : (1.0 + (currentAct - 3) * 0.28);
+  double get endlessDmgScale =>
+      currentAct <= 3 ? 1.0 : (1.0 + (currentAct - 3) * 0.18);
+  double get endlessGoldScale =>
+      currentAct <= 3 ? 1.0 : (1.0 + (currentAct - 3) * 0.25);
 
-  /// Looks ahead on the map for the next upcoming combat/elite/boss enemy
-  /// so the Shop screen can scout its weaknesses & immunities!
+  String get currentActTitleTr {
+    final base = switch (((currentAct - 1) % 3) + 1) {
+      1 => 'KÜL MAHZENİ',
+      2 => 'ZEHİRLİ SARNIÇ',
+      _ => 'YASAK TUTULMA KULESİ',
+    };
+    return isEndless
+        ? 'SONSUZ MAHZEN • BÖLÜM $currentAct ($base)'
+        : 'BÖLÜM $currentAct — $base';
+  }
+
+  RunNode? nodeById(int id) {
+    for (final n in actNodes) {
+      if (n.id == id) return n;
+    }
+    return null;
+  }
+
+  /// Returns IDs of all nodes currently selectable by the player on the branching map.
+  Set<int> get selectableNodeIds {
+    if (actNodes.isEmpty) return const {};
+    if (lastCompletedNodeId == null) {
+      return {actNodes.first.id};
+    }
+    final last = nodeById(lastCompletedNodeId!);
+    if (last == null) return const {};
+    return last.nextNodeIds.toSet();
+  }
+
+  bool get isCurrentActBossDefeated {
+    if (actNodes.isEmpty) return false;
+    return actNodes.last.completed;
+  }
+
+  /// True when standard 3-act victory is reached (player can then choose Endless!).
+  bool get isStandardRunVictory =>
+      !isEndless && currentAct == 3 && isCurrentActBossDefeated;
+
+  /// Looks ahead on the branching map to scout an upcoming combat enemy for the Shop!
   EnemySpec? get upcomingEnemySpec {
-    for (var i = currentNodeIndex; i < nodes.length; i++) {
-      final enemyId = nodes[i].enemyId;
-      if (enemyId != null) return EnemyCatalog.byId(enemyId);
+    final nextIds = selectableNodeIds;
+    for (final id in nextIds) {
+      final n = nodeById(id);
+      if (n != null && n.primaryEnemyId != null) {
+        return EnemyCatalog.byId(n.primaryEnemyId!);
+      }
+    }
+    // Fall back to the Act Boss
+    if (actNodes.isNotEmpty && actNodes.last.primaryEnemyId != null) {
+      return EnemyCatalog.byId(actNodes.last.primaryEnemyId!);
     }
     return null;
   }
@@ -401,11 +719,113 @@ class RunState {
     return null;
   }
 
-  void completeCurrentNode() {
-    if (currentNodeIndex < nodes.length) {
-      nodes[currentNodeIndex] =
-          nodes[currentNodeIndex].copyWith(completed: true);
-      currentNodeIndex++;
+  /// Marks the given map node as completed and advances act automatically
+  /// after Act 1 or Act 2 Boss (or after Endless Act 4+ Boss).
+  void completeNode(int nodeId) {
+    final idx = actNodes.indexWhere((n) => n.id == nodeId);
+    if (idx < 0) return;
+    actNodes[idx] = actNodes[idx].copyWith(completed: true);
+    lastCompletedNodeId = nodeId;
+
+    final completedNode = actNodes[idx];
+    if (completedNode.kind == RunNodeKind.boss) {
+      if (currentAct < 3 || isEndless) {
+        _advanceToAct(currentAct + 1);
+      }
     }
+  }
+
+  /// Called when player defeats Act 3 Final Boss and clicks "Sonsuz Mahzen'e İn"!
+  void enterEndlessAbyss() {
+    isEndless = true;
+    hp = min(maxHp, hp + (maxHp * 0.35).round());
+    _advanceToAct(4);
+  }
+
+  void _advanceToAct(int nextAct) {
+    currentAct = nextAct;
+    lastCompletedNodeId = null;
+    actNodes = generateActBranchingMap(
+      act: nextAct,
+      tier: difficulty,
+      rng: Random(seed + nextAct * 97),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'difficulty': difficulty.name,
+        'heroClass': heroClass.name,
+        'hp': hp,
+        'maxHp': maxHp,
+        'gold': gold,
+        'satchelItems': satchelItems.map((e) => e.toJson()).toList(),
+        'cursedTiles':
+            cursedTiles.map((c) => {'col': c.col, 'row': c.row}).toList(),
+        'relicIds': relicIds,
+        'currentAct': currentAct,
+        'actNodes': actNodes.map((n) => n.toJson()).toList(),
+        'lastCompletedNodeId': lastCompletedNodeId,
+        'score': score,
+        'seed': seed,
+        'stats': stats.toJson(),
+        'isDaily': isDaily,
+        'dailyDateKey': dailyDateKey,
+        'dailyMutator': dailyMutator.name,
+        'isEndless': isEndless,
+        'nextUid': nextUid,
+        'discoveredReactions': discoveredReactions.map((r) => r.name).toList(),
+      };
+
+  factory RunState.fromJson(Map<String, dynamic> json) {
+    final diff = DifficultyTier.values.firstWhere(
+      (d) => d.name == json['difficulty'],
+      orElse: () => DifficultyTier.alchemist,
+    );
+    final cls = HeroClassId.values.firstWhere(
+      (c) => c.name == json['heroClass'],
+      orElse: () => HeroClassId.plagueAlchemist,
+    );
+    final mut = DailyMutator.values.firstWhere(
+      (m) => m.name == json['dailyMutator'],
+      orElse: () => DailyMutator.none,
+    );
+    return RunState(
+      difficulty: diff,
+      heroClass: cls,
+      hp: json['hp'] as int,
+      maxHp: json['maxHp'] as int,
+      gold: json['gold'] as int,
+      satchelItems: (json['satchelItems'] as List<dynamic>)
+          .map((e) => SatchelItem.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      cursedTiles: (json['cursedTiles'] as List<dynamic>)
+          .map((c) => SatchelCoord(
+                (c as Map<String, dynamic>)['col'] as int,
+                c['row'] as int,
+              ))
+          .toSet(),
+      relicIds: (json['relicIds'] as List<dynamic>).cast<String>().toList(),
+      currentAct: json['currentAct'] as int,
+      actNodes: (json['actNodes'] as List<dynamic>)
+          .map((n) => RunNode.fromJson(n as Map<String, dynamic>))
+          .toList(),
+      lastCompletedNodeId: json['lastCompletedNodeId'] as int?,
+      score: (json['score'] as int?) ?? 0,
+      seed: (json['seed'] as int?) ?? 1,
+      stats: json['stats'] != null
+          ? RunStats.fromJson(json['stats'] as Map<String, dynamic>)
+          : RunStats(),
+      isDaily: (json['isDaily'] as bool?) ?? false,
+      dailyDateKey: json['dailyDateKey'] as String?,
+      dailyMutator: mut,
+      isEndless: (json['isEndless'] as bool?) ?? false,
+      nextUid: (json['nextUid'] as int?) ?? 20,
+      discoveredReactions: ((json['discoveredReactions'] as List<dynamic>?) ?? const [])
+          .map((name) => ReactionType.values.firstWhere(
+                (r) => r.name == name,
+                orElse: () => ReactionType.electroShock,
+              ))
+          .toSet(),
+    );
   }
 }

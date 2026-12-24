@@ -5,10 +5,12 @@ import 'package:simya_cantasi/audio/sound_manager.dart';
 import 'package:simya_cantasi/main.dart';
 import 'package:simya_cantasi/models/difficulty_config.dart';
 import 'package:simya_cantasi/models/enemy_models.dart';
+import 'package:simya_cantasi/models/hero_class.dart';
 import 'package:simya_cantasi/models/run_models.dart';
 import 'package:simya_cantasi/storage/progress_repository.dart';
 import 'package:simya_cantasi/theme/grimoire_theme.dart';
 import 'package:simya_cantasi/ui/altar_event_screen.dart';
+import 'package:simya_cantasi/ui/camp_screen.dart';
 import 'package:simya_cantasi/ui/combat_screen.dart';
 import 'package:simya_cantasi/ui/shop_screen.dart';
 
@@ -18,11 +20,15 @@ void main() {
     return ProgressRepository.create();
   }
 
-  testWidgets('MainMenu, Grimoire (14 reactions), and RunMap render cleanly on 390x844', (tester) async {
+  void setMobileViewport(WidgetTester tester) {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+  }
+
+  testWidgets('MainMenu (3 Classes, Daily, Audio/Haptics), Grimoire (5 tabs) & Branching Map render on 390x844', (tester) async {
+    setMobileViewport(tester);
 
     final repo = await createRepo();
     final sound = SoundManager(enabled: false);
@@ -31,39 +37,68 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('SİMYA ÇANTASI'), findsOneWidget);
-    expect(find.textContaining('/14 Tepkime'), findsOneWidget);
+    expect(find.byKey(const Key('btn_music_menu')), findsOneWidget);
+    expect(find.byKey(const Key('btn_haptics_menu')), findsOneWidget);
+    expect(find.byKey(const Key('btn_daily_run')), findsOneWidget);
 
-    await tester.ensureVisible(find.byKey(const Key('diff_eclipse')));
-    await tester.tap(find.byKey(const Key('diff_eclipse')));
+    // Select Storm Clockmaker class
+    await tester.ensureVisible(find.byKey(const Key('class_storm_clockmaker')));
+    await tester.tap(find.byKey(const Key('class_storm_clockmaker')));
     await tester.pump();
-    expect(find.textContaining('Karanlık Tutulma'), findsWidgets);
+    expect(find.textContaining('Tesla Dinamosu'), findsOneWidget);
 
-    // Open Grimoire
+    // Open Grimoire -> 5 tabs including Başarımlar & 19 Şişeler
     await tester.ensureVisible(find.byKey(const Key('btn_grimoire')));
     await tester.tap(find.byKey(const Key('btn_grimoire')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Kara Simya Kitabı'), findsOneWidget);
-    expect(find.text('Elektro-Şok'), findsOneWidget);
+    expect(find.textContaining('Şişeler (19)'), findsOneWidget);
+    expect(find.textContaining('Başarımlar (0/8)'), findsOneWidget);
 
     await tester.pageBack();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
 
-    // Start run -> RunMap shows 18 starter charges & weakness icons
+    // Start run -> Branching DAG RunMap renders entry node & starter charges
     await tester.ensureVisible(find.byKey(const Key('btn_start_run')));
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.byKey(const Key('btn_start_run')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.textContaining('18 Şarj'), findsOneWidget);
+    expect(find.byKey(const Key('map_node_100')), findsOneWidget);
     expect(find.byKey(const Key('btn_enter_node')), findsOneWidget);
   });
 
-  testWidgets('CombatScreen executes Water->Electric combo, shows Extinguish warning, and depletes 3/3 charges', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('MainMenu shows Resume Saved Run card and allows abandoning cleanly', (tester) async {
+    setMobileViewport(tester);
+
+    final repo = await createRepo();
+    final saved = RunState.newRun(
+      DifficultyTier.alchemist,
+      heroClass: HeroClassId.bloodSurgeon,
+      seed: 55,
+    );
+    saved.completeNode(100);
+    await repo.saveActiveRun(saved);
+
+    final sound = SoundManager(enabled: false);
+    await tester.pumpWidget(SimyaCantasiApp(repository: repo, soundManager: sound));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.byKey(const Key('btn_resume_run')), findsOneWidget);
+    expect(find.textContaining('SEFERİNE DEVAM ET'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('btn_abandon_saved_run')));
+    await tester.pump();
+    expect(find.byKey(const Key('btn_resume_run')), findsNothing);
+  });
+
+  testWidgets('CombatScreen shows 3-step Tutorial, Quick Combos modal, Water->Electric & Extinguish warning', (tester) async {
+    setMobileViewport(tester);
 
     final repo = await createRepo();
     final sound = SoundManager(enabled: false);
@@ -82,7 +117,15 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 200));
 
-    // 1. Tap Cistern Water at (1,1) -> preview opens, cast -> 2/3 left & enemy soaked
+    // 1. First-battle micro-tutorial is visible & Quick Combo modal works
+    expect(find.byKey(const Key('btn_quick_combos')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('btn_quick_combos')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('Hızlı Simya Kombo Kartı'), findsOneWidget);
+    await tester.tap(find.text('Kapat'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // 2. Tap Cistern Water at (1,1) -> cast -> 2/3 left & enemy soaked
     await tester.tap(find.byKey(const Key('slot_1_1')));
     await tester.pump();
     expect(find.byKey(const Key('btn_fire_chain')), findsOneWidget);
@@ -90,59 +133,151 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('2/3'), findsWidgets);
 
-    // 2. Tap Volt Coil at (2,1) -> preview shows Elektro-Şok!
+    // 3. Tap Volt Coil at (2,1) -> Tutorial advances to 2/3 AND preview shows Elektro-Şok!
     await tester.tap(find.byKey(const Key('slot_2_1')));
     await tester.pump();
-    expect(find.textContaining('Elektro-Şok'), findsOneWidget);
+    expect(find.textContaining('REHBER 2/3'), findsOneWidget);
+    expect(find.textContaining('Elektro-Şok'), findsWidgets);
     await tester.tap(find.byKey(const Key('btn_fire_chain')));
     await tester.pump(const Duration(milliseconds: 700));
 
-    // 3. Tap Ember Flask at (0,1) -> cast to apply Burn, then end turn
+    // 4. Cast Ember Flask (0,1) -> Burn, End Turn -> Turn 2
     await tester.tap(find.byKey(const Key('slot_0_1')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('btn_fire_chain')));
     await tester.pump(const Duration(milliseconds: 600));
 
-    // End turn -> Turn 2
     await tester.tap(find.byKey(const Key('btn_end_turn')));
-    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 700));
     expect(find.textContaining('Tur 2'), findsOneWidget);
 
-    // 4. On Turn 2 (enemy still burning!), tapping Cistern Water warns SÖNME!
+    // 5. On Turn 2 (burning), Cistern Water warns SÖNME!
     await tester.tap(find.byKey(const Key('slot_1_1')));
     await tester.pump();
     expect(find.textContaining('SÖNME!'), findsOneWidget);
   });
 
-  testWidgets('ShopScreen shows Upcoming Enemy Scout, 6 offers, working Reroll, and Altar renders cleanly', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('Multi-Enemy CombatScreen (2v1) supports Target Switching & Kan Cerrahı active skill', (tester) async {
+    setMobileViewport(tester);
 
+    final repo = await createRepo();
+    await repo.setTutorialCompleted(true);
     final sound = SoundManager(enabled: false);
-    final run = RunState.newRun(DifficultyTier.eclipse);
-    run.gold = 80;
+    final run = RunState.newRun(
+      DifficultyTier.alchemist,
+      heroClass: HeroClassId.bloodSurgeon,
+    );
+    final hpBefore = run.hp;
 
     await tester.pumpWidget(
       MaterialApp(
         theme: GrimoireTheme.build(),
-        home: ShopScreen(runState: run, soundManager: sound, act: 1),
+        home: CombatScreen(
+          runState: run,
+          enemySpecs: [
+            EnemyCatalog.byId('ash_acolyte'),
+            EnemyCatalog.byId('rust_warden'),
+          ],
+          repository: repo,
+          soundManager: sound,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.byKey(const Key('enemy_hud_0')), findsOneWidget);
+    expect(find.byKey(const Key('enemy_hud_1')), findsOneWidget);
+
+    // Switch target to enemy 1 (Pas Bekçisi)
+    await tester.tap(find.byKey(const Key('enemy_hud_1')));
+    await tester.pump();
+
+    // Activate Kan Cerrahı Blood Distill skill (-6 HP, +2 Curse)
+    expect(find.byKey(const Key('btn_blood_distill')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('btn_blood_distill')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(run.hp, hpBefore - 6);
+  });
+
+  testWidgets('ShopScreen supports Offer Locking (survives Reroll) and Camp/Treasure/Altar render cleanly', (tester) async {
+    setMobileViewport(tester);
+
+    final repo = await createRepo();
+    final sound = SoundManager(enabled: false);
+    final run = RunState.newRun(DifficultyTier.eclipse, seed: 88);
+    run.gold = 90;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: GrimoireTheme.build(),
+        home: ShopScreen(
+          runState: run,
+          soundManager: sound,
+          act: 2,
+          repository: repo,
+        ),
       ),
     );
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Fener Tüccarı'), findsOneWidget);
     expect(find.textContaining('Sıradaki:'), findsOneWidget);
-    expect(find.byKey(const Key('btn_shop_reroll')), findsOneWidget);
-    expect(find.text('Arındır (40g)'), findsOneWidget);
+    expect(find.byKey(const Key('btn_lock_0')), findsOneWidget);
 
-    // Tap Reroll -> deducts 12g (Eclipse base reroll cost) and updates label to 17g
+    // Lock slot 0 -> tap Reroll -> slot 0 stays locked and gold drops by 12g (Eclipse)
+    await tester.tap(find.byKey(const Key('btn_lock_0')));
+    await tester.pump();
+    expect(find.textContaining('kilitlendi'), findsOneWidget);
+
     await tester.tap(find.byKey(const Key('btn_shop_reroll')));
     await tester.pump();
-    expect(run.gold, 68);
-    expect(find.textContaining('17g'), findsOneWidget);
+    expect(run.gold, 78);
+    expect(find.textContaining('1 kilitli şişe korundu'), findsOneWidget);
+
+    // Lantern Camp screen
+    final campNode = run.actNodes.firstWhere((n) => n.kind == RunNodeKind.camp);
+    run.hp = 30;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: GrimoireTheme.build(),
+        home: CampScreen(
+          key: const ValueKey('camp_screen'),
+          runState: run,
+          node: campNode,
+          soundManager: sound,
+          repository: repo,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Fener Kampı'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('btn_camp_rest')));
+    await tester.pump();
+    expect(run.hp, greaterThan(30));
+
+    // Alchemy Treasure Chest screen
+    final treasureNode =
+        run.actNodes.firstWhere((n) => n.kind == RunNodeKind.treasure);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: GrimoireTheme.build(),
+        home: CampScreen(
+          key: const ValueKey('treasure_screen'),
+          runState: run,
+          node: treasureNode,
+          soundManager: sound,
+          repository: repo,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Simya Sandığı'), findsOneWidget);
+    expect(find.byKey(const Key('btn_treasure_flask_0')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('btn_treasure_flask_0')));
+    await tester.pump();
+    expect(find.byKey(const Key('btn_camp_return')), findsOneWidget);
 
     // Altar Event Screen
+    final altarNode = run.actNodes.firstWhere((n) => n.kind == RunNodeKind.altar);
     await tester.pumpWidget(
       MaterialApp(
         theme: GrimoireTheme.build(),
@@ -150,6 +285,8 @@ void main() {
           runState: run,
           eventSpec: AltarEventCatalog.all.first,
           soundManager: sound,
+          mapNodeId: altarNode.id,
+          repository: repo,
         ),
       ),
     );
