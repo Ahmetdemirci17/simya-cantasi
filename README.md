@@ -1,79 +1,147 @@
+<div align="center">
+
 # Simya Çantası — Kara İmbik (v3.0)
+
+**Karanlık gotik 2D sanat dili, canlı parçacık efektli Flame savaş arenası ve sıra bağımlı simya tepkimeleriyle geliştirilmiş taktik mobil roguelike oyunu.**
+
+[![Flutter](https://img.shields.io/badge/Flutter-3.50+-02569B?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
+[![Flame](https://img.shields.io/badge/Flame-1.38.2-E05A2B?style=flat-square)](https://flame-engine.org/)
+[![Release](https://img.shields.io/badge/Android_APK-v3.0.0-7D2D16?style=flat-square)](#-android-apk-indir-v300)
+[![Tests](https://img.shields.io/badge/Tests-45%2F45_Passing-22C55E?style=flat-square)](#-geliştirme-ve-derleme)
+
+[Android APK](#-android-apk-indir-v300) · [Ekran Görüntüleri](#-ekran-görüntüleri) · [Sınıflar & Tepkimeler](#-sınıflar-ve-simya-tepkimeleri) · [Mimari](#-proje-mimarisi) · [Derleme](#-geliştirme-ve-derleme)
+
+</div>
 
 ![Simya Çantası — Kara İmbik](assets/images/menu_cover.png)
 
-**Simya Çantası: Kara İmbik**, karanlık gotik 2D çizimleri, canlı parçacık efektli 4 kareli animasyonlu **Flame** savaş arenası, **çoklu düşman (2v1 / 3v1) sürü savaşları**, **3 oynanabilir Simyacı sınıfı**, **5 satırlı dallanan harita (DAG)**, **mağaza kilitleme (🔒) + nadir alan şişeleri**, **sıra bağımlı 10 pozitif kombo + 4 negatif karşı-tepkime**, **Sonsuz Mahzen (Bölüm IV+)**, **Günlük İniş**, **otomatik kayıt** ve **8 başarım** ile geliştirilmiş özgün bir **Flutter + Flame** mobil taktik simya roguelike oyunudur.
-
 ---
 
-## Android APK İndir (v3.0.0 — En Güncel)
+## Android APK İndir (v3.0.0)
 
-Android telefonunuzda doğrudan kurup oynamak için hazır derlenmiş **v3.0.0** Release APK dosyasını tek tıkla indirebilirsiniz:
+Android telefonunuzda doğrudan kurup oynamak için hazır derlenmiş **v3.0.0** Release APK dosyasını indirebilirsiniz:
 
-- **[simya-cantasi-v3.0.0.apk — Doğrudan İndir (55.3 MB)](https://github.com/Ahmetdemirci17/simya-cantasi/raw/main/releases/simya-cantasi-v3.0.0.apk)**
-- **[v3.0.0 Sürüm Notları (GitHub Release)](https://github.com/Ahmetdemirci17/simya-cantasi/releases/tag/v3.0.0)**
+- **[`simya-cantasi-v3.0.0.apk` — Doğrudan İndir (55.3 MB)](https://github.com/Ahmetdemirci17/simya-cantasi/raw/main/releases/simya-cantasi-v3.0.0.apk)**
+- **[v3.0.0 Sürüm Notları (GitHub Releases)](https://github.com/Ahmetdemirci17/simya-cantasi/releases/tag/v3.0.0)**
 
 > **Kurulum:** APK dosyasını telefonunuza indirin, açın ve gerekirse *"Bilinmeyen kaynaklardan uygulama yüklemeye izin ver"* seçeneğini onaylayın. Paket kimliği: `com.simyacantasi.game` (dikey ekran kilitli).
 
 ---
 
-## v3.0 Oynanış Ekran Görüntüsü
+## Ekran Görüntüleri
 
-<p align="center">
-  <img src="docs/gameplay.png" alt="Simya Çantası v3.0 — Fırtına Saatçisi Canlı Savaş Ekranı (390x844)" width="320" />
-</p>
+<div align="center">
+
+| Ana Menü (3 Sınıf & 4 Zorluk) | Dallanan Harita (`DAG`) | Canlı Savaş (`Flame`) | Kara Simya Kitabı (`14 Tepkime`) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/menu.png" alt="Simya Çantası Ana Menü" width="210" /> | <img src="docs/screenshots/dag-map.png" alt="Simya Çantası Dallanan Harita" width="210" /> | <img src="docs/gameplay.png" alt="Simya Çantası Canlı Savaş Ekranı" width="210" /> | <img src="docs/screenshots/grimoire.png" alt="Kara Simya Kitabı" width="210" /> |
+
+</div>
 
 ---
 
-## v3.0 Öne Çıkan Yenilikler ve Taktik Sistemler
+## Öne Çıkan Özellikler
 
-### 1. Çoklu Düşman Sürüleri (`1v1`, `2v1`, `3v1`), Mağaza Kilidi (`🔒`) & Nadir Alan Şişeleri
-- **Hedef Seçimi & Sürü Savaşları:** Düşman kartlarına veya doğrudan arenadaki düşmana dokunarak hedef değiştirebilir; **Su → Elektrik** ile ıslak düşmanlar arasında sıçrayan **Zincir Yıldırım**, **Yağ → Ateş / Zehir → Ateş / Su → Zehir / Büyük Dönüşüm** ile **Alan (AoE)** hasarı ve durum etkisi yayabilirsiniz.
-- **Mağaza Kilidi (`🔒`) + Reroll:** Fener Tüccarı'nda beğendiğiniz şişeleri kilitleyerek diğer tezgâh yuvalarını **Reroll** ile yenilerken kilitli ürünleri koruyabilirsiniz.
-- **3 Nadir Hibrid Alan (AoE) Şişesi (`2/2 Şarj`):** *Napalm Fıçısı* (Ateş + Yağ AoE), *Veba Bombası* (Zehir + Veba AoE) ve *Fırtına Hücresi* (Su + Elektrik AoE).
+- **Çoklu Düşman Sürüleri (`1v1`, `2v1`, `3v1`):** Arenada düşmana veya kartına dokunarak hedef değiştirebilir; **Zincir Yıldırım** (`Su → Elektrik`) ve **Alan (AoE)** tepkimeleriyle sürüleri tek hamlede kırabilirsiniz.
+- **5 Satırlı Dallanan Harita (`DAG`):** *Sürü Çatışması*, *Elit Muhafız*, *Karanlık Sunak*, *Fener Kampı* (`+%40 Can` / `+1 Şarj` / *Ücretsiz Damıtma*) ve *Simya Sandığı* arasında kendi rotanızı çizersiniz.
+- **Mağaza Kilidi (`🔒`) & Nadir Alan Şişeleri:** Fener Tüccarı'nda beğendiğiniz şişeleri kilitleyip **Reroll** atarken koruyabilirsiniz; 3 nadir hibrid Alan (AoE) şişesi (*Napalm Fıçısı*, *Veba Bombası*, *Fırtına Hücresi*) oyunun temposunu değiştirir.
+- **Sonsuz Mahzen (`Bölüm IV+`) & Günlük İniş:** Bölüm 3 sonrası her katmanda ölçeklenen sonsuz mahzen (`+%28 Can`, `+%18 Hasar`, `+%25 Altın`) ve tarihe bağlı günlük mutasyonlu seferler (*İnce Cam*, *Fırtına Gecesi*, *Cömert Fener*, *Lanetli Bereket*).
+- **Otomatik Kayıt & 8 Başarım:** Her adım JSON olarak kaydedilir (`▶ SEFERİNE DEVAM ET`). *İlk Kıvılcım, Usta Kimyager, Büyük Sentez, Kırık Cam Koleksiyoncusu, Sürü Avcısı, Ölümden Dönüş, Tutulma Fatihi, Sonsuzluğa İniş* başarımları Kara Simya Kitabı'nda takip edilir.
+- **Özgün 2D Sanat, Müzik & Haptics:** 37 adet 4 kareli animasyonlu sprite sheet (`1024×256`), 15 sentezlenmiş ses efekti, 12 saniyelik kesintisiz karanlık zindan ambiyans müziği (`bgm_dungeon.wav`) ve bağımsız Efekt / Müzik / Titreşim kontrolleri.
 
-### 2. 5 Satırlı Dallanan Harita, 3 Simyacı Sınıfı, Sonsuz Mahzen & Günlük İniş
-- **Dallanan Harita (Slay-the-Spire Tarzı DAG):** Her bölüm 5 satır ve pirinç bağlantı yollarından oluşur; *Sürü Çatışması (`2v1`)*, *Elit Muhafız*, *Karanlık Sunak*, *Fener Kampı* (Ücretsiz +%40 Can / Tüm Şişelere +1 Şarj / Ücretsiz Damıtma) ve *Simya Sandığı* (Nadir Alan Şişesi veya Yadigâr + Altın) arasında kendi rotanızı seçersiniz.
-- **3 Oynanabilir Simyacı Sınıfı:**
-  - **Veba Simyacısı:** 6 temel elementle başlar, İmbik Basıncı +%10, ilk tur 2 ücretsiz Karıştır.
-  - **Fırtına Saatçisi:** *Tesla Dinamosu* pasifiyle Elektro-Şok & Süperiletken +%25 hasar & +10 Basınç, +10 başlangıç altını.
-  - **Kan Cerrahı:** Turda 1 kez aktif **Kan Damıtma** yeteneği (*-6 Can öde → en az şarjlı şişeye +1 Şarj & hedefe +2 Lanet*) + +8 Maks. Can.
-- **Sonsuz Mahzen (Bölüm IV+):** Bölüm 3 zaferi sonrası ölçeklenen sonsuz mahzene (+%28 Can, +%18 Hasar, +%25 Altın / bölüm) inerek rekor kırabilirsiniz.
-- **Günlük İniş:** Tarihe bağlı deterministik tohum (seed) ve günlük dönen 4 özel mutasyon (*İnce Cam*, *Fırtına Gecesi*, *Cömert Fener*, *Lanetli Bereket*).
+---
 
-### 3. Otomatik Kayıt, Karanlık Ortam Müziği, Titreşim, Rehber & 8 Başarım
-- **Otomatik Kayıt & Devam Et (`▶ SEFERİNE DEVAM ET`):** Her savaş, dükkan, kamp ve sunak adımında seferiniz JSON olarak kaydedilir; çıkıp döndüğünüzde kaldığınız yerden devam edersiniz.
-- **Karanlık Ortam Müziği & Haptics:** Kesintisiz döngülü karanlık zindan ambiyans müziği (`bgm_dungeon.wav`), 15 sentezlenmiş ses efekti ve ayrı Efekt / Müzik / Titreşim anahtarları.
-- **İlk Savaş 3 Adımlı Rehber & Hızlı Kombo Kartı:** Savaş üst çubuğundan tek dokunuşla açılan 14 tepkimelik özet kartı + ilk savaş interaktif yönlendirmesi.
-- **Sefer Sonu Raporu & 8 Başarım:** *İlk Kıvılcım, Usta Kimyager, Büyük Sentez, Kırık Cam Koleksiyoncusu, Sürü Avcısı, Ölümden Dönüş, Tutulma Fatihi, Sonsuzluğa İniş* (Kara Simya Kitabı 5. sekme).
+## Sınıflar ve Simya Tepkimeleri
 
-### 4. Sıra Bağımlı 14 Simya Tepkimesi & Canlı Durum Animasyonları
-- **10 Pozitif Sıralı Kombo:** *Elektro-Şok (Su → Elektrik, Zincir Yıldırım)*, *Katı Donma (Su → Buz)*, *Termal Kırılma (Donmuş → Ateş, Buz Parçaları)*, *Cehennem Patlaması (Yağ → Ateş, AoE)*, *Gaz Patlaması (Zehir → Ateş, AoE)*, *Yapışkan Asit (Yağ → Zehir)*, *Zehirli Bataklık (Su → Zehir, Veba)*, *Süperiletken Ark (Kalkanlı/Donuk → Elektrik)*, *Yasak Rezonans (Lanetli + Tepkime)*, *Plazma Kıvılcımı (Yanık → Elektrik, +1 Hak)*.
-- **4 Negatif Karşı-Tepkime (Anti-Sinerji):** *Sönme (Yanık → Su)*, *Yıkanma (Yağ → Su)*, *Yalıtım (Yağ → Elektrik)*, *Donuk Damar (Buz → Zehir)*.
-- **Canlı Flame 2D Efektleri:** Parabolik dönerek uçan şişeler, hedef üzerinde sürekli yaşayan durum parçacıkları (yükselen alevler, zehir baloncukları, su damlaları & gölet halkaları, yağ damlaları, buz prizması & kırılan buz parçaları, canlı elektrik arkları, dönen lanet rünü ve veba sporları), Zincir Yıldırım sıçraması ve ölüm kül dağılması.
+### 3 Oynanabilir Simyacı Sınıfı
 
-### 5. Özgün Karanlık 2D Sanat ve Ses Üretim Hattı
-- `tools/generate_dark_art.py`: **37 adet 4 kareli yatay animasyonlu sprite sheet (`1024×256`)** (19 şişe, 3 Simyacı sınıfı ve 15 düşman/boss), taş mahzen arka planı (`dungeon_bg.png`), ana menü kapağı (`menu_cover.png`) ve uygulama ikonları.
-- `tools/generate_dark_audio.py`: **15 telifsiz WAV ses efekti** + **12 saniyelik kesintisiz döngülü karanlık zindan ambiyans müziği (`bgm_dungeon.wav`)**.
+| Sınıf | Rol | Pasif / Aktif Özellik |
+| :--- | :--- | :--- |
+| **Veba Simyacısı** | Dengeli Usta | *Klasik İmbik:* 6 temel elementle başlar, İmbik Basıncı `+%10`, ilk tur 2 ücretsiz Karıştır |
+| **Fırtına Saatçisi** | Yüksek Gerilim | *Tesla Dinamosu:* Elektro-Şok & Süperiletken `+%25` hasar, `+10` Basınç ve `+10g` başlangıç altını |
+| **Kan Cerrahı** | Yasak Damıtma | *Kan Damıtma (Aktif):* `-6 Can →` en az şarjlı şişeye `+1 Şarj` & hedefe `+2 Lanet` (`+8 Maks. Can`) |
+
+### 10 Pozitif Sıralı Kombo
+
+| Sıra / Tetikleyici | Tepkime Adı | Etki |
+| :--- | :--- | :--- |
+| `Islak (Su) → Elektrik` | **Elektro-Şok** | `+15` Bonus Hasar + Şok (`-%30` saldırı & kalkan engeli), Zincir Yıldırım |
+| `Islak (Su) → Buz` | **Katı Donma** | Düşman DONAR (normal tur iptal / Boss `-%50` hasar) + `+8` Kalkan |
+| `Donuk / Donmuş → Ateş` | **Termal Kırılma** | `+16` Zırh Delici Hasar + düşman kalkanının `%50`'si kırılır |
+| `Yağlı (Zift) → Ateş` | **Cehennem Patlaması** | `+16` Bonus Hasar + `+6` Yanık (Alan hasarı) |
+| `Zehirli (≥3) → Ateş` | **Gaz Patlaması** | Mevcut Zehir `×2.5` anlık patlama hasarı + `3` Yanık (AoE) |
+| `Yağlı (Zift) → Zehir` | **Yapışkan Asit** | Düşman kalkanını tamamen eritir + Zehir `+%60` (`min +4`) |
+| `Islak (Su) → Zehir` | **Zehirli Bataklık** | Veba bulaştırır ve alan zehri uygular |
+| `Kalkanlı / Donuk → Elektrik` | **Süperiletken Ark** | Zırhı aşan yüksek elektrik boşalması |
+| `Lanetli + Tepkime` | **Yasak Rezonans** | Lanet yüklerini ekstra patlama hasarına dönüştürür |
+| `Yanık → Elektrik` | **Plazma Kıvılcımı** | Bonus hasar ve **`+1` Ekstra Hak** |
+
+### 4 Negatif Karşı-Tepkime (Anti-Sinerji)
+
+| Sıra | Karşı-Tepkime | Sonuç |
+| :--- | :--- | :--- |
+| `Yanık → Su` | **Sönme** | Alev etkisini söndürür |
+| `Yağ → Su` | **Yıkanma** | Yağlı katmanı temizler |
+| `Yağ → Elektrik` | **Yalıtım** | Elektrik hasarını düşürür |
+| `Buz → Zehir` | **Donuk Damar** | Zehir etkisini zayıflatır |
+
+### 4 Zorluk Seviyesi
+
+| Seviye | İsim | Açıklama |
+| :---: | :--- | :--- |
+| **I** | Çırak | *İlk Damıtma* — Daha affedici düşmanlar ve öğrenmeye odaklı başlangıç |
+| **II** | Simyacı | *Standart İniş* — `70 Can · 3 Hak · 45g · Reroll 10g` dengeli zaaf & kombo |
+| **III** | Yasak Üstat | *Kül Mührü* — Daha sert sürüler ve yüksek taktik gereksinimi |
+| **IV** | Karanlık Tutulma | *İki Fazlı Kıyamet* — En zorlu boss ve lanetli karo mücadelesi |
+
+---
+
+## Proje Mimarisi
+
+```text
+simya-cantasi/
+├── assets/
+│   ├── images/                     # 37 animasyonlu 4-kare sprite sheet, arka plan ve kapak sanatı
+│   └── audio/                      # 15 WAV ses efekti ve karanlık zindan ambiyans müziği
+├── docs/
+│   ├── gameplay.png                # Fırtına Saatçisi canlı savaş ekranı
+│   └── screenshots/                # Ana menü, dallanan harita ve Kara Simya Kitabı görüntüleri
+├── releases/                       # Hazır Android APK sürümleri (v1.0.0 – v3.0.0)
+├── tools/
+│   ├── generate_dark_art.py        # Karanlık gotik 2D sprite ve sahne üretim scripti
+│   └── generate_dark_audio.py      # WAV SFX ve BGM üretim scripti
+├── lib/
+│   ├── main.dart                   # Giriş noktası ve dikey ekran kilidi
+│   ├── audio/sound_manager.dart    # SFX, BGM ve titreşim (haptics) yöneticisi
+│   ├── engine/                     # CombatEngine, ReactionResolver ve ShopEngine
+│   ├── game/arena_game.dart        # Flame 2D canlı savaş arenası ve parçacık efektleri
+│   ├── models/                     # Simya şişeleri, tepkimeler, sınıflar, düşmanlar, başarımlar
+│   ├── storage/progress_repository.dart # Otomatik sefer kaydı ve meta ilerleme
+│   ├── theme/grimoire_theme.dart   # Gotik pirinç & parşömen renk sistemi
+│   └── ui/                         # Menü, DAG harita, savaş, mağaza, kamp, sunak ve Kara Simya Kitabı
+└── test/
+    └── widget_smoke_test.dart      # 45 birim ve widget testi (45/45 passing)
+```
 
 ---
 
 ## Geliştirme ve Derleme
 
-Gereksinimler: **Flutter 3.50+** (Dart `^3.14.0`), Android SDK (APK derlemek için).
+**Gereksinimler:** Flutter `3.50+` (Dart `^3.14.0`), Android SDK (APK derlemek için).
 
 ```bash
-# Bağımlılıkları yükle
+git clone https://github.com/Ahmetdemirci17/simya-cantasi.git
+cd simya-cantasi
 flutter pub get
 
-# Statik analiz ve birim/widget testleri (45 test)
+# Statik analiz ve birim/widget testleri (45/45 passing)
 flutter analyze
 flutter test -r expanded
 
-# Android Release APK derle
+# Android Release APK derleme
 flutter build apk --release
 
-# (Opsiyonel) Maven Central HTTP 429 hız sınırına takılırsanız dahili Google mirror init scriptini kullanın:
+# (Opsiyonel) Maven Central HTTP 429 hız sınırında dahili Google mirror init scripti:
 # GRADLE_OPTS="-Dorg.gradle.init.script=$PWD/android/maven_mirror.init.gradle" flutter build apk --release
 ```
 
@@ -83,3 +151,14 @@ flutter build apk --release
 python3 tools/generate_dark_art.py
 python3 tools/generate_dark_audio.py
 ```
+
+---
+
+## Teknoloji Yığını
+
+| Katman | Teknoloji |
+| :--- | :--- |
+| **Çatı & Dil** | Flutter, Dart (`^3.14.0`) |
+| **Oyun Motoru** | Flame (`^1.38.2`) |
+| **Ses & Kayıt** | `audioplayers` (`^6.8.1`), `shared_preferences` (`^2.5.6`) |
+| **Varlık Hattı** | Python 2D sprite & ses üretim araçları (`tools/`) |
